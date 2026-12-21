@@ -1,0 +1,208 @@
+{
+  "$schema": "./schemas/openshell.policy.schema.json",
+  "schemaVersion": "2026.1-openshell",
+  "policyId": "aetherclaw-workshop-deputy-v1",
+  "description": "NVIDIA OpenShell-style zero-trust capability manifest for Workshop Wonders dispatch monitoring and Scam-Proof Deputy analysis.",
+  "defaultAction": "deny",
+  "syscalls": {
+    "mode": "allowlist",
+    "allowed": [
+      "read",
+      "write",
+      "openat",
+      "close",
+      "fstat",
+      "stat",
+      "lseek",
+      "mmap",
+      "brk",
+      "rt_sigaction",
+      "rt_sigreturn",
+      "futex",
+      "clock_gettime",
+      "getrandom",
+      "exit",
+      "exit_group"
+    ],
+    "denied": [
+      "execve",
+      "fork",
+      "vfork",
+      "clone",
+      "ptrace",
+      "socket",
+      "connect",
+      "sendto",
+      "bind",
+      "listen",
+      "mount",
+      "umount2",
+      "setuid",
+      "setgid",
+      "chmod",
+      "chown"
+    ]
+  },
+  "filesystem": {
+    "defaultMode": "read-only",
+    "mounts": [
+      {
+        "path": "/app/skills",
+        "mode": "read-only",
+        "description": "Immutable promoted skill bundle directory."
+      },
+      {
+        "path": "/app/fixtures",
+        "mode": "read-only",
+        "description": "Golden contract test and vendor registry fixtures."
+      },
+      {
+        "path": "/tmp/scratch",
+        "mode": "read-write",
+        "ephemeral": true,
+        "maxBytes": 16777216,
+        "description": "Ephemeral per-invocation scratchpad wiped on exit."
+      }
+    ],
+    "blockedPaths": [
+      "/etc/passwd",
+      "/etc/shadow",
+      "/root",
+      "/var/run/docker.sock",
+      "/proc/self/environ",
+      "/.env"
+    ]
+  },
+  "egress": {
+    "defaultAction": "deny",
+    "allowlist": [
+      {
+        "id": "vendor-dispatch-read",
+        "host": "api.northstar-workshop.example",
+        "port": 443,
+        "protocol": "https",
+        "methods": ["GET"],
+        "pathRegex": "^/v[12]/shipments/[A-Za-z0-9_-]+$"
+      },
+      {
+        "id": "vendor-invoice-verify",
+        "host": "billing.northstar-workshop.example",
+        "port": 443,
+        "protocol": "https",
+        "methods": ["GET"],
+        "pathRegex": "^/v[12]/invoices/[A-Z0-9-]+/status$"
+      },
+      {
+        "id": "model-router-local",
+        "host": "127.0.0.1",
+        "port": 11434,
+        "protocol": "http",
+        "methods": ["POST"],
+        "pathRegex": "^/v1/chat/completions$"
+      },
+      {
+        "id": "requesty-cloud-proxy",
+        "host": "router.requesty.ai",
+        "port": 443,
+        "protocol": "https",
+        "methods": ["POST"],
+        "pathRegex": "^/v1/chat/completions$"
+      },
+      {
+        "id": "openrouter-cloud-proxy",
+        "host": "openrouter.ai",
+        "port": 443,
+        "protocol": "https",
+        "methods": ["POST"],
+        "pathRegex": "^/api/v1/chat/completions$"
+      }
+    ],
+    "blockedHosts": [
+      "169.254.169.254",
+      "metadata.google.internal",
+      "0.0.0.0"
+    ]
+  },
+  "secrets": {
+    "isolationMode": "broker-proxy",
+    "proxySocket": "/run/aetherclaw/secret-broker.sock",
+    "allowRawEnvInjection": false,
+    "deniedEnvKeys": [
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+      "OPENAI_API_KEY",
+      "OPENROUTER_API_KEY",
+      "REQUESTY_API_KEY",
+      "STRIPE_SECRET_KEY",
+      "DATABASE_URL",
+      "AETHERCLAW_OPERATOR_SECRET",
+      "AETHERCLAW_AUTHORITY_SECRET",
+      "SSH_PRIVATE_KEY"
+    ],
+    "allowedAliases": [
+      {
+        "alias": "broker://vendor-dispatch-ro",
+        "targetHost": "api.northstar-workshop.example",
+        "allowedMethods": ["GET"],
+        "headerName": "Authorization",
+        "headerScheme": "Bearer"
+      },
+      {
+        "alias": "broker://requesty-router-key",
+        "targetHost": "router.requesty.ai",
+        "allowedMethods": ["POST"],
+        "headerName": "Authorization",
+        "headerScheme": "Bearer"
+      },
+      {
+        "alias": "broker://model-router-key",
+        "targetHost": "openrouter.ai",
+        "allowedMethods": ["POST"],
+        "headerName": "Authorization",
+        "headerScheme": "Bearer"
+      }
+    ]
+  },
+  "limits": {
+    "rateLimitPerMinute": 60,
+    "maxCpuPercent": 50,
+    "maxMemoryMb": 128,
+    "executionTtlMs": 2500,
+    "maxPayloadBytes": 262144,
+    "killSwitchSlaMs": 50
+  },
+  "approvals": {
+    "leaseTtlSeconds": 60,
+    "requireTwoKeyFor": [
+      "skill.promote.with_egress",
+      "skill.promote.write_fs",
+      "skill.promote.high_risk",
+      "policy.expand_egress",
+      "webhook.external_execute"
+    ],
+    "autoPromoteOnlyZeroEgressReadOnly": true
+  },
+  "skills": {
+    "invoice-parser": {
+      "version": "1.0.0",
+      "mode": "read-only",
+      "egressIds": [],
+      "maxMemoryMb": 64,
+      "executionTtlMs": 1000
+    },
+    "honeypot-deputy": {
+      "version": "1.0.0",
+      "mode": "read-only",
+      "egressIds": [],
+      "maxMemoryMb": 64,
+      "executionTtlMs": 1000
+    },
+    "dispatch-sync": {
+      "version": "1.0.0",
+      "mode": "read-only",
+      "egressIds": ["vendor-dispatch-read", "vendor-invoice-verify"],
+      "maxMemoryMb": 96,
+      "executionTtlMs": 2000
+    }
+  }
+}

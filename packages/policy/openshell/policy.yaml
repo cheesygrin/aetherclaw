@@ -1,0 +1,85 @@
+version: 1
+
+# NVIDIA OpenShell Native Capability Policy for AETHERCLAW
+# Verified offline with: openshell policy lint packages/policy/openshell/policy.yaml
+# Docs: https://github.com/NVIDIA/OpenShell
+
+filesystem_policy:
+  include_workdir: true
+  read_only:
+    - /usr
+    - /lib
+    - /lib64
+    - /etc
+    - /proc
+    - /sandbox/skills
+    - /sandbox/fixtures
+  read_write:
+    - /sandbox/scratch
+    - /tmp
+
+landlock:
+  compatibility: hard_requirement
+
+process:
+  run_as_user: sandbox
+  run_as_group: sandbox
+
+# Dynamic hot-reloadable network egress allowlist (default-deny).
+# Scoped by destination endpoint, REST method access level, and executable binary path.
+network_policies:
+  vendor_dispatch_api:
+    name: northstar-workshop-dispatch-ro
+    endpoints:
+      - host: api.northstar-workshop.example
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+    binaries:
+      - path: /usr/local/bin/node
+
+  vendor_invoice_verify:
+    name: northstar-workshop-invoice-status-ro
+    endpoints:
+      - host: billing.northstar-workshop.example
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+    binaries:
+      - path: /usr/local/bin/node
+
+  requesty_model_router:
+    name: requesty-gateway-inference
+    endpoints:
+      - host: router.requesty.ai
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - path: /usr/local/bin/node
+
+  openrouter_fallback:
+    name: openrouter-fallback-inference
+    endpoints:
+      - host: openrouter.ai
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - path: /usr/local/bin/node
+
+  local_ollama_fallback:
+    name: local-openai-compatible-inference
+    endpoints:
+      - host: 127.0.0.1
+        port: 11434
+        protocol: rest
+        tls: skip
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - path: /usr/local/bin/node

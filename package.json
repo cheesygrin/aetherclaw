@@ -1,0 +1,31 @@
+{
+  "name": "aetherclaw",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OpenClaw-compatible autonomous gateway and live war-room with NVIDIA OpenShell-style sandbox enforcement, two-key TTL approval leases, self-healing skill forge, and cryptographic flight-recorder replay.",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm --parallel --filter @aetherclaw/gateway --filter @aetherclaw/warroom dev",
+    "dev:gateway": "pnpm --filter @aetherclaw/gateway dev",
+    "dev:warroom": "pnpm --filter @aetherclaw/warroom dev",
+    "start": "pnpm --parallel --filter @aetherclaw/gateway --filter @aetherclaw/warroom start",
+    "test": "pnpm -r test",
+    "test:policy": "pnpm --filter @aetherclaw/policy test",
+    "test:recorder": "pnpm --filter @aetherclaw/flight-recorder test",
+    "test:forge": "pnpm --filter @aetherclaw/forge test",
+    "test:gateway": "pnpm --filter @aetherclaw/gateway test",
+    "verify:policy": "python3 scripts/verify_policy.py packages/policy/openshell.policy.json",
+    "chaos": "tsx scripts/chaos-injector.ts",
+    "chaos:demo": "tsx scripts/chaos-injector.ts --mode demo90",
+    "clean": "pnpm -r clean"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

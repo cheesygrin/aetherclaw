@@ -1,0 +1,111 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    container_name: aetherclaw-gateway
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp/scratch:rw,noexec,nosuid,size=16m
+    environment:
+      - NODE_ENV=production
+      - AETHERCLAW_GATEWAY_HOST=0.0.0.0
+      - AETHERCLAW_GATEWAY_PORT=8787
+      - AETHERCLAW_DATA_DIR=/var/lib/aetherclaw
+      - AETHERCLAW_POLICY_PATH=/app/packages/policy/openshell.policy.json
+      - AETHERCLAW_OPERATOR_KEY_ID=${AETHERCLAW_OPERATOR_KEY_ID:-operator-key-01}
+      - AETHERCLAW_OPERATOR_SECRET=${AETHERCLAW_OPERATOR_SECRET:-aetherclaw-dev-operator-key-change-in-prod}
+      - AETHERCLAW_AUTHORITY_KEY_ID=${AETHERCLAW_AUTHORITY_KEY_ID:-policy-authority-01}
+      - AETHERCLAW_AUTHORITY_SECRET=${AETHERCLAW_AUTHORITY_SECRET:-aetherclaw-dev-authority-key-change-in-prod}
+      - AETHERCLAW_CLOUD_API_KEY=${AETHERCLAW_CLOUD_API_KEY:-}
+      - AETHERCLAW_CLOUD_BASE_URL=${AETHERCLAW_CLOUD_BASE_URL:-https://openrouter.ai/api/v1}
+      - AETHERCLAW_LOCAL_BASE_URL=${AETHERCLAW_LOCAL_BASE_URL:-http://host.docker.internal:11434/v1}
+    volumes:
+      - flight_recorder_data:/var/lib/aetherclaw
+    ports:
+      - "127.0.0.1:8787:8787"
+    networks:
+      - aetherclaw_edge
+      - aetherclaw_internal
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  warroom:
+    build:
+      context: .
+      dockerfile: Dockerfile.warroom
+      args:
+        NEXT_PUBLIC_GATEWAY_URL: http://127.0.0.1:8787
+        NEXT_PUBLIC_GATEWAY_WS_URL: ws://127.0.0.1:8787/ws
+    container_name: aetherclaw-warroom
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /app/apps/warroom/.next/cache:rw,noexec,nosuid,size=32m
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - aetherclaw_edge
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 5
+      start_period: 10s
+
+  policy-auditor:
+    image: python:3.12-alpine
+    container_name: aetherclaw-policy-auditor
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    network_mode: "none"
+    volumes:
+      - ./packages/policy/openshell.policy.json:/policy/openshell.policy.json:ro
+      - ./scripts/verify_policy.py:/app/verify_policy.py:ro
+      - flight_recorder_data:/ledger:ro
+    command: >
+      sh -c "python3 /app/verify_policy.py /policy/openshell.policy.json &&
+             while true; do
+               if [ -f /ledger/flight-recorder.jsonl ]; then
+                 python3 /app/verify_policy.py /policy/openshell.policy.json --ledger /ledger/flight-recorder.jsonl || true;
+               fi;
+               sleep 30;
+             done"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "/app/verify_policy.py", "/policy/openshell.policy.json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  flight_recorder_data:
+
+networks:
+  aetherclaw_edge:
+    driver: bridge
+  aetherclaw_internal:
+    driver: bridge
+    internal: true

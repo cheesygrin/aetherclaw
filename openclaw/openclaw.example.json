@@ -1,0 +1,32 @@
+{
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "requesty/nvidia/llama-3.3-nemotron-super-49b-v1",
+        "fallbacks": ["ollama/qwen2.5-coder:7b"]
+      },
+      "sandbox": {
+        "mode": "all",
+        "backend": "openshell",
+        "scope": "agent"
+      }
+    }
+  },
+  "plugins": {
+    "entries": {
+      "openshell": {
+        "enabled": true,
+        "config": {
+          "command": "openshell",
+          "policy": "./packages/policy/openshell/policy.yaml"
+        }
+      },
+      "aetherclaw-openshell-deputy": {
+        "enabled": true,
+        "config": {
+          "gatewayUrl": "http://127.0.0.1:8787"
+        }
+      }
+    }
+  }
+}

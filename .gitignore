@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.next/
+out/
+*.log
+.DS_Store
+.env
+data/*.jsonl
+data/exports/*
+!data/.gitkeep
+coverage/
+*.tsbuildinfo

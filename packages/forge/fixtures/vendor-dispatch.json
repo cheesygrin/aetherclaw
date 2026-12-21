@@ -1,0 +1,28 @@
+{
+  "shipments": [
+    {
+      "shipmentRef": "SHP-8821",
+      "vendorId": "VND-NORTHSTAR",
+      "carrier": "PolarExpress Freight",
+      "status": "in_transit",
+      "eta": "2026-12-23",
+      "contents": "40x Kiln-Dried Pine Boards, 25x Brass Hinge Sets"
+    },
+    {
+      "shipmentRef": "SHP-8824",
+      "vendorId": "VND-ALPINE",
+      "carrier": "Summit Parcel",
+      "status": "out_for_delivery",
+      "eta": "2026-12-21",
+      "contents": "20x Solid Brass Sleigh Bells (Large)"
+    },
+    {
+      "shipmentRef": "SHP-9044",
+      "vendorId": "VND-NORTHSTAR",
+      "carrier": "PolarExpress Freight",
+      "status": "packed",
+      "eta": "2026-12-24",
+      "contents": "55x Cedar Slat Bundles, 12x Matte Varnish Gallons"
+    }
+  ]
+}

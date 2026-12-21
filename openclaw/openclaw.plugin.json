@@ -1,0 +1,24 @@
+{
+  "id": "aetherclaw-openshell-deputy",
+  "name": "AETHERCLAW OpenShell Deputy",
+  "version": "2.0.0",
+  "description": "NVIDIA OpenShell-backed zero-trust gateway, dynamic schema-drift Forge, Ed25519 two-key lease gate, and Scam Honeypot Deputy for OpenClaw.",
+  "entry": "SKILL.md",
+  "sandbox": {
+    "provider": "openshell",
+    "policyFile": "../packages/policy/openshell/policy.yaml",
+    "landlock": "hard_requirement",
+    "defaultEgress": "deny"
+  },
+  "endpoints": {
+    "webhook": "http://127.0.0.1:8787/api/openclaw/webhook",
+    "health": "http://127.0.0.1:8787/health",
+    "openshellStatus": "http://127.0.0.1:8787/api/openshell/status",
+    "redteamBlitz": "http://127.0.0.1:8787/api/redteam/blitz"
+  },
+  "providers": {
+    "primary": "requesty",
+    "baseUrl": "https://router.requesty.ai/v1",
+    "fallback": ["openrouter", "local-openai", "deterministic-local"]
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "v1": [
+    {
+      "label": "northstar-lumber-v1",
+      "payload": {
+        "schema": "invoice.v1",
+        "invoice_id": "INV-2026-1041",
+        "vendor_id": "VND-NORTHSTAR",
+        "vendor_name": "NorthStar Workshop Supply",
+        "total_usd": 1240.5,
+        "currency": "USD",
+        "due_date": "2026-12-28",
+        "bank_domain": "billing.northstar-workshop.example",
+        "shipment_ref": "SHP-8821",
+        "items": [
+          { "sku": "PINE-BOARD-48", "qty": 40, "unit_usd": 18.5 },
+          { "sku": "BRASS-HINGE-SET", "qty": 25, "unit_usd": 20.02 }
+        ]
+      },
+      "expected": {
+        "invoiceId": "INV-2026-1041",
+        "vendorId": "VND-NORTHSTAR",
+        "totalUsd": 1240.5,
+        "currency": "USD",
+        "dueDate": "2026-12-28",
+        "shipmentRef": "SHP-8821",
+        "itemCount": 2
+      }
+    },
+    {
+      "label": "alpine-bells-v1",
+      "payload": {
+        "schema": "invoice.v1",
+        "invoice_id": "INV-2026-1042",
+        "vendor_id": "VND-ALPINE",
+        "vendor_name": "Alpine Brass Bell Foundry",
+        "total_usd": 680.0,
+        "currency": "USD",
+        "due_date": "2026-12-30",
+        "bank_domain": "billing.northstar-workshop.example",
+        "shipment_ref": "SHP-8824",
+        "items": [
+          { "sku": "SLEIGH-BELL-LG", "qty": 20, "unit_usd": 34.0 }
+        ]
+      },
+      "expected": {
+        "invoiceId": "INV-2026-1042",
+        "vendorId": "VND-ALPINE",
+        "totalUsd": 680.0,
+        "currency": "USD",
+        "dueDate": "2026-12-30",
+        "shipmentRef": "SHP-8824",
+        "itemCount": 1
+      }
+    }
+  ],
+  "v2_drifted": [
+    {
+      "label": "northstar-winter-drift-v2",
+      "payload": {
+        "schema": "invoice.v2",
+        "meta": {
+          "docId": "INV-2026-2099",
+          "apiRevision": "2026-12-20"
+        },
+        "issuer": {
+          "code": "VND-NORTHSTAR",
+          "displayName": "NorthStar Workshop Supply",
+          "billingDomain": "billing.northstar-workshop.example"
+        },
+        "settlement": {
+          "amountDueUsd": "1895.75",
+          "currencyCode": "USD",
+          "dueBy": "2027-01-05"
+        },
+        "logistics": {
+          "trackingRef": "SHP-9044"
+        },
+        "lineItems": [
+          { "code": "CEDAR-SLAT-60", "quantity": 55, "priceUsd": 22.5 },
+          { "code": "VARNISH-MATTE-GL", "quantity": 12, "priceUsd": 54.85 }
+        ]
+      },
+      "expected": {
+        "invoiceId": "INV-2026-2099",
+        "vendorId": "VND-NORTHSTAR",
+        "totalUsd": 1895.75,
+        "currency": "USD",
+        "dueDate": "2027-01-05",
+        "shipmentRef": "SHP-9044",
+        "itemCount": 2
+      }
+    }
+  ]
+}
