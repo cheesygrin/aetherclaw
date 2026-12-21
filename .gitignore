@@ -6,6 +6,8 @@ out/
 .DS_Store
 .env
 data/*.jsonl
+data/*.mp4
+data/*.png
 data/exports/*
 !data/.gitkeep
 coverage/
