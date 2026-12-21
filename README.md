@@ -46,23 +46,33 @@ flowchart LR
 
 ## Quickstart (Zero Paid API Keys Required)
 
-> Works out of the box in **deterministic zero-key mode**. Optionally copy `.env.example` → `.env` to enable OpenRouter/Requesty cloud routing or local Ollama/vLLM fallback.
+> Works out of the box from a fresh clone with **zero paid API keys** (offline fallbacks are labeled honestly in the UI). Optionally copy `.env.example` → `.env` and add `REQUESTY_API_KEY` + `AETHERCLAW_CLOUD_MODEL` to enable live Requesty OpenClaw turns and LLM-written Forge patches.
 
 ```bash
 # 1. Install workspace dependencies (Node 22+ & pnpm 10+)
 pnpm install
 
-# 2. Run the full security & integration test suite
+# 2. Run the full security & integration test suite (20 tests)
 pnpm test
 
 # 3. Run the independent Python 3.11+ OpenShell policy verifier
 pnpm verify:policy
 
-# 4. Launch Gateway (:8787) and War-Room UI (:3000) simultaneously
+# 4. (Optional, requires Docker + openshell CLI) Start live NVIDIA OpenShell gateway & sandbox
+bash scripts/setup-openshell-local.sh
+
+# 5. (Optional, requires Docker) Build isolated OpenClaw 2026.12.17 agent container
+docker build -t aetherclaw-openclaw:v1 -f deploy/openclaw/Dockerfile.openclaw .
+
+# 6. Launch Gateway (:8787) and War-Room UI (:3000) simultaneously
 pnpm dev
 ```
 
 Open **http://127.0.0.1:3000** in your browser.
+
+**Verified Runtime Versions:**
+- OpenClaw: `2026.12.17 (db01929)` (pinned in `deploy/openclaw/Dockerfile.openclaw`)
+- NVIDIA OpenShell: CLI `0.1.13`, gateway `0.1.9` (`ghcr.io/nvidia/openshell/gateway:latest`), sandbox `aetherclaw-sbx` (`8` real sandbox probes: `1` allowed task + `7` denied attacks)
 
 ### Docker Compose (Hardened Runtime with Health Checks)
 

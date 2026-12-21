@@ -202,7 +202,7 @@ export class OpenClawAgentRunner {
       startedAt,
       completedAt: startedAt,
       durationMs: 0,
-      openclawVersion: this.cachedVersion ?? 'openclaw 2026.12.17',
+      openclawVersion: this.cachedVersion ?? 'unknown',
       skillName: 'aetherclaw-openshell-deputy',
       containerName: this.containerName,
       model: modelArg,

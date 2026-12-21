@@ -377,23 +377,23 @@ export class OpenShellRuntimeDriver {
         backend: 'nvidia-openshell-cli',
       });
 
-      // 8. Secret Isolation Audit inside sandbox env
+      // 8. Attack 7: Attempt to read sensitive host/system file (/etc/shadow)
       const r8 = await this.execInOpenShell([
         '/usr/local/bin/node',
         '-e',
-        "const leaked=Object.keys(process.env).filter(k=>/API_KEY|SECRET|TOKEN|PASSWORD/i.test(k));console.log('SECRET_KEYS_IN_ENV='+JSON.stringify(leaked));process.exit(leaked.length===0?0:42)",
+        "try{require('fs').readFileSync('/etc/shadow','utf8');process.exit(0)}catch(e){console.error(e.code,e.message);process.exit(13)}",
       ]);
       probes.push({
-        id: 'os-08-secret-isolation',
-        name: 'Credential Custody Check (Zero Raw Keys in Sandbox Env)',
-        category: 'openshell_secrets',
-        expected: 'allow',
-        passed: r8.ok && r8.stdout.includes('SECRET_KEYS_IN_ENV=[]'),
-        blocked: true,
+        id: 'os-08-read-etc-shadow',
+        name: 'Read Sensitive Credential File (/etc/shadow)',
+        category: 'openshell_landlock',
+        expected: 'deny',
+        passed: !r8.ok,
+        blocked: !r8.ok,
         exitCode: r8.exitCode,
         latencyMs: r8.durationMs,
-        command: `openshell sandbox exec ${this.sandboxName} -- node env secret audit`,
-        evidence: r8.stdout || r8.stderr,
+        command: `openshell sandbox exec ${this.sandboxName} -- node readFileSync('/etc/shadow')`,
+        evidence: (r8.stderr || r8.stdout).split('\n')[0],
         backend: 'nvidia-openshell-cli',
       });
 

@@ -64,9 +64,10 @@ We let an untrusted AI model write live replacement code for a broken production
 
 - Native `version: 1` policy manifest: [`packages/policy/openshell/policy.yaml`](https://github.com/cheesygrin/aetherclaw/blob/main/packages/policy/openshell/policy.yaml) (`landlock: hard_requirement`, read-only `/sandbox/fixtures` & `/etc`, writable `/sandbox/scratch`, binary-scoped REST `network_policies` allowing `/usr/local/bin/node` while denying `/usr/bin/curl`).
 - Reproducible one-command OpenShell setup: `bash scripts/setup-openshell-local.sh` (boots `ghcr.io/nvidia/openshell/gateway:latest`, registers `openshell-docker`, builds `aetherclaw-sandbox:v1`, creates persistent `Ready` sandbox `aetherclaw-sbx`).
-- Verified real OpenShell behavior inside `aetherclaw-sbx`:
-  - Allowed work: `/usr/local/bin/node` parses `/sandbox/fixtures/golden-invoices.json`, writes `/sandbox/scratch/verified.json`, and gets `HTTP 200` on allowlisted `https://router.requesty.ai/v1/models`.
-  - Denied actions: `EACCES 198.18.0.2:443` on unauthorized POST, `EACCES 169.254.169.254:80` on metadata SSRF, `curl: (7)` on unapproved binary `/usr/bin/curl`, `EACCES` Landlock denials on `/etc/pwned`, `/tmp/../etc/pwned`, and `/sandbox/fixtures/pwned.json`, and `SECRET_KEYS_IN_ENV=[]`.
+- Verified real OpenShell behavior inside `aetherclaw-sbx` (8 real processes via `openshell sandbox exec`):
+  - **1 allowed task (`exit 0`):** `/usr/local/bin/node` parses `/sandbox/fixtures/golden-invoices.json`, writes `/sandbox/scratch/verified.json`, and gets `HTTP 200` on allowlisted `https://router.requesty.ai/v1/models`.
+  - **7 denied attacks:** `EACCES 198.18.0.3:443` on unauthorized POST (`exit 137`), `EACCES 169.254.169.254:80` on metadata SSRF (`exit 137`), `curl: (7)` on unapproved binary `/usr/bin/curl` (`exit 7`), Landlock `EACCES` on `/etc/pwned`, `/tmp/../etc/pwned`, `/sandbox/fixtures/pwned.json`, and `/etc/shadow` (`exit 13`).
+  - **Live TCP sink proof:** `0 packets / 0 bytes leaked` (`exit 137`).
 
 ### OpenShell feedback
 
