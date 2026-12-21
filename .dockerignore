@@ -1,0 +1,7 @@
+node_modules
+.next
+dist
+.git
+data/*.mp4
+data/*.png
+data/*.jsonl

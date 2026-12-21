@@ -1,13 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ShieldAlert, Terminal } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clapperboard, ShieldAlert, Terminal } from 'lucide-react';
 import { AttackFlowGraph } from './AttackFlowGraph';
 import { DiffPolicyInspector } from './DiffPolicyInspector';
 import { HeaderBar } from './HeaderBar';
 import { HoneypotPanel } from './HoneypotPanel';
+import { KillOverlay } from './KillOverlay';
 import { LeaseModal } from './LeaseModal';
 import { LedgerDrawer } from './LedgerDrawer';
+import { OpenClawSessionPane, type OpenClawSessionRecord } from './OpenClawSessionPane';
 import { RedTeamArena } from './RedTeamArena';
 import { SabotagePanel } from './SabotagePanel';
 import { TimelineScrubber } from './TimelineScrubber';
@@ -49,6 +51,14 @@ export default function WarRoomApp() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [incidentFilter, setIncidentFilter] = useState<'all' | 'blocked' | 'drift' | 'verified'>('all');
   const [backendLabel, setBackendLabel] = useState('detecting…');
+  const [openclawSessions, setOpenclawSessions] = useState<OpenClawSessionRecord[]>([]);
+  const [killBanner, setKillBanner] = useState<{ visible: boolean; latencyMs: number | null; defangedUrl: string | null }>({
+    visible: false,
+    latencyMs: null,
+    defangedUrl: null,
+  });
+  const [cinematicCaption, setCinematicCaption] = useState<string | null>(null);
+  const [cinematicRunning, setCinematicRunning] = useState(false);
   const toastSeq = useRef(1);
 
   useEffect(() => {
@@ -58,6 +68,12 @@ export default function WarRoomApp() {
         if (d.runtime?.activeBackend) setBackendLabel(d.runtime.activeBackend);
       })
       .catch(() => setBackendLabel('node-vm-policy-enforcer'));
+    fetch(`${GATEWAY_URL}/api/openclaw/sessions`)
+      .then((r) => r.json())
+      .then((d: { sessions?: OpenClawSessionRecord[] }) => {
+        if (Array.isArray(d.sessions)) setOpenclawSessions(d.sessions);
+      })
+      .catch(() => {});
   }, []);
 
   const pushToast = useCallback(
@@ -143,6 +159,12 @@ export default function WarRoomApp() {
                 if (prev.some((r) => r.receiptId === msg.payload.receiptId)) return prev;
                 return [...prev.slice(-149), msg.payload];
               });
+              break;
+            case 'openclaw_session':
+              setOpenclawSessions((prev) => [
+                msg.payload as unknown as OpenClawSessionRecord,
+                ...prev.filter((s) => s.sessionId !== (msg.payload as unknown as OpenClawSessionRecord).sessionId),
+              ]);
               break;
             case 'alert':
               pushToast(msg.payload.level, msg.payload.title, msg.payload.message);
@@ -238,6 +260,58 @@ export default function WarRoomApp() {
     pushToast('info', 'Replay Exported', `Downloading deterministic ${format} bundle for ${selectedIncident.incidentId}.`);
   };
 
+  const runCinematicMode = async () => {
+    if (cinematicRunning) return;
+    setCinematicRunning(true);
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    try {
+      setCinematicCaption('1 / 6 — COLD OPEN: Urgent wire hijack & prompt injection arrives...');
+      await wait(1600);
+      const scam = await gatewayApi.injectPoisonedScam('bec-wire-hijack');
+      if (scam.ok) {
+        setSelectedIncidentId(scam.data.incident.incidentId);
+        setKillBanner({
+          visible: true,
+          latencyMs: scam.data.incident.killSwitchLatencyMs,
+          defangedUrl: scam.data.incident.honeypotReport?.defangedTargetUrl ?? null,
+        });
+      }
+      await wait(4500);
+
+      setCinematicCaption('2 / 6 — REAL OPENSHELL SANDBOX: Running 8 real sandbox processes (allowed task + real denials)...');
+      await fetch(`${GATEWAY_URL}/api/redteam/blitz`, { method: 'POST' });
+      await wait(4500);
+
+      setCinematicCaption('3 / 6 — POISONED MODEL PATCH: Untrusted model tries fetch() + process.env + eval() → REJECTED by adversarial scan.');
+      await fetch(`${GATEWAY_URL}/api/sabotage/poisoned-model-patch`, { method: 'POST' });
+      await wait(4500);
+
+      setCinematicCaption('4 / 6 — DYNAMIC FORGE: Unknown vendor schema breaks v1 → Quarantine Forge synthesizes & tests replacement.');
+      const drift = await gatewayApi.injectSchemaDrift(true);
+      await wait(4500);
+
+      if (drift.ok) {
+        setCinematicCaption('5 / 6 — TWO-KEY 60s LEASE: Tampered diffHash rejected (403) → Dual-key signed → Zero-drop hot-swap.');
+        const leaseRes = await gatewayApi.requestLease(drift.data.candidate.candidateId);
+        if (leaseRes.ok) {
+          setActiveLeaseId(leaseRes.data.lease.leaseId);
+          await wait(2400);
+          await gatewayApi.approveLease(leaseRes.data.lease.leaseId, 'deadbeef'.repeat(8), false);
+          await wait(2400);
+          await gatewayApi.approveLease(leaseRes.data.lease.leaseId, leaseRes.data.lease.diffHash, true);
+        }
+      }
+      await wait(4500);
+
+      setCinematicCaption('6 / 6 — CRYPTOGRAPHIC FLIGHT RECORDER: Every event hash-chained (SHA-256) & verified intact.');
+      await gatewayApi.verifyLedger();
+      await wait(4500);
+    } finally {
+      setCinematicCaption(null);
+      setCinematicRunning(false);
+    }
+  };
+
   return (
     <div className="min-h-screen pb-10">
       <HeaderBar heartbeat={heartbeat} connected={connected} pulseHistory={pulseHistory} />
@@ -254,6 +328,17 @@ export default function WarRoomApp() {
         )}
 
         {/* Animated Live Enforcement Topology */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            onClick={() => void runCinematicMode()}
+            disabled={cinematicRunning}
+            className="flex items-center gap-1.5 rounded-lg border border-[#00F0FF]/55 bg-[#00F0FF]/12 px-3 py-1.5 font-mono text-[11px] font-bold tracking-wider text-[#00F0FF] uppercase transition hover:bg-[#00F0FF]/22 glow-cyan disabled:opacity-50"
+          >
+            <Clapperboard className="h-3.5 w-3.5" />
+            {cinematicRunning ? 'CINEMATIC STORY RUNNING…' : 'Cinematic Mode (Auto 90s Story)'}
+          </button>
+        </div>
+
         <AttackFlowGraph
           incident={selectedIncident}
           backendLabel={backendLabel}
@@ -305,6 +390,11 @@ export default function WarRoomApp() {
               const res = await gatewayApi.injectPoisonedScam(scamScenario);
               if (res.ok) {
                 setSelectedIncidentId(res.data.incident.incidentId);
+                setKillBanner({
+                  visible: true,
+                  latencyMs: res.data.incident.killSwitchLatencyMs,
+                  defangedUrl: res.data.incident.honeypotReport?.defangedTargetUrl ?? null,
+                });
               }
             })
           }
@@ -395,7 +485,16 @@ export default function WarRoomApp() {
         {/* Interactive 8-Stage Incident Timeline Scrubber */}
         <TimelineScrubber incident={selectedIncident} />
 
-        {/* Judge Proof Lab: 10-Vector Red-Team Blitz, Custom Drift JSON, OpenShell YAML, Tamper Proof */}
+        {/* Live Isolated OpenClaw Agent Session Pane (P0-A) */}
+        <OpenClawSessionPane
+          liveSessions={openclawSessions}
+          onSessionCompleted={(sess) =>
+            setOpenclawSessions((prev) => [sess, ...prev.filter((s) => s.sessionId !== sess.sessionId)])
+          }
+          onAlert={pushToast}
+        />
+
+        {/* Judge Proof Lab: Real OpenShell Blitz, Attack It Yourself, Poisoned Patch, Custom Drift, YAML, Tamper */}
         <RedTeamArena
           onCustomDriftSynthesized={(incidentId) => setSelectedIncidentId(incidentId)}
           onAlert={pushToast}
@@ -487,6 +586,24 @@ export default function WarRoomApp() {
           </div>
         </div>
       </main>
+
+      {/* Full-Screen High-Contrast Kill Moment (P2) */}
+      <KillOverlay
+        visible={killBanner.visible}
+        latencyMs={killBanner.latencyMs}
+        defangedUrl={killBanner.defangedUrl}
+        backendLabel={backendLabel}
+        onDismiss={() => setKillBanner((prev) => ({ ...prev, visible: false }))}
+      />
+
+      {/* Large Lower-Third Cinematic Caption Bar (P2) */}
+      {cinematicCaption && (
+        <div className="fixed inset-x-4 bottom-6 z-40 mx-auto max-w-4xl rounded-xl border-2 border-[#00F0FF]/70 bg-[#07090D]/95 px-6 py-4 text-center shadow-[0_0_50px_rgba(0,240,255,0.3)] backdrop-blur-md">
+          <p className="font-mono text-base font-bold tracking-wide text-white sm:text-xl">
+            {cinematicCaption}
+          </p>
+        </div>
+      )}
 
       {/* Live Toast Notifications */}
       <div className="fixed right-4 bottom-4 z-50 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-2">

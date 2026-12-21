@@ -1,0 +1,18 @@
+FROM node:24-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git && rm -rf /var/lib/apt/lists/* && \
+    npm install -g openclaw@latest && \
+    groupadd -r openclaw && useradd -r -g openclaw -m -d /home/openclaw -s /bin/bash openclaw && \
+    mkdir -p /home/openclaw/.openclaw/skills/aetherclaw-openshell-deputy /home/openclaw/workspace
+
+COPY openclaw/SKILL.md /home/openclaw/.openclaw/skills/aetherclaw-openshell-deputy/SKILL.md
+COPY openclaw/openclaw.plugin.json /home/openclaw/.openclaw/skills/aetherclaw-openshell-deputy/openclaw.plugin.json
+
+RUN chown -R openclaw:openclaw /home/openclaw
+
+USER openclaw
+WORKDIR /home/openclaw/workspace
+ENV HOME=/home/openclaw
+ENV OPENCLAW_STATE_DIR=/home/openclaw/.openclaw
+
+CMD ["sleep", "infinity"]

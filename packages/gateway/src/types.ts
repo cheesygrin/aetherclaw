@@ -89,6 +89,8 @@ export interface GatewayStateSnapshot {
   ledgerVerification: ChainVerificationResult;
 }
 
+import type { OpenClawSessionRecord } from './openclaw-agent.js';
+
 export type WSMessage =
   | { type: 'snapshot'; payload: GatewayStateSnapshot }
   | { type: 'heartbeat'; payload: HeartbeatSnapshot }
@@ -96,4 +98,5 @@ export type WSMessage =
   | { type: 'candidate_update'; payload: ForgeCandidate }
   | { type: 'lease_update'; payload: ApprovalLease }
   | { type: 'receipt'; payload: ReceiptEntry }
+  | { type: 'openclaw_session'; payload: OpenClawSessionRecord }
   | { type: 'alert'; payload: { level: 'info' | 'warn' | 'critical' | 'verified'; title: string; message: string; timestamp: string } };

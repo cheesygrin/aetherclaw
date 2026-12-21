@@ -40,6 +40,9 @@ export class GatewayWsHub {
     this.gateway.on('alert', (alert) => {
       this.broadcast({ type: 'alert', payload: alert });
     });
+    this.gateway.on('openclaw_session', (session) => {
+      this.broadcast({ type: 'openclaw_session', payload: session });
+    });
 
     this.heartbeatTimer = setInterval(() => {
       const hb = this.gateway.nextHeartbeat();

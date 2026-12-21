@@ -70,6 +70,117 @@ export class TieredModelRouter {
     return { tier: this.lastTier, model: this.lastModel };
   }
 
+  /**
+   * P1: Asks the configured live LLM (Requesty / OpenRouter / local Ollama) to actually
+   * write a zero-egress JavaScript `function runSkill(payload)` parser for an unknown
+   * drifted vendor JSON schema. Returns null cleanly when no live model is configured
+   * so Forge falls back honestly to the offline structural synthesizer.
+   */
+  async synthesizeParserWithModel(
+    unknownPayload: Record<string, unknown>,
+    versionLabel: string
+  ): Promise<{
+    code: string;
+    tier: RouterTier;
+    provider: string;
+    model: string;
+    latencyMs: number;
+  } | null> {
+    const started = performance.now();
+    const prompt = [
+      'Write ONLY a single plain JavaScript function named `runSkill(payload)` (no imports, no markdown, no fetch, no process, no eval, zero network/fs access).',
+      'It must:',
+      '1. Support legacy schema "invoice.v1" (fields: invoice_id, vendor_id, vendor_name, total_usd, currency, due_date, bank_domain, shipment_ref, items).',
+      '2. Support legacy schema "invoice.v2" (meta.docId, issuer.code, issuer.displayName, issuer.billingDomain, settlement.amountDueUsd, settlement.currencyCode, settlement.dueBy, logistics.trackingRef, lineItems).',
+      `3. Support this NEW vendor JSON payload: ${JSON.stringify(unknownPayload)}`,
+      `4. Return an object with exact keys: { schema, invoiceId, vendorId, vendorName, totalUsd (number, reject negative), currency, dueDate, bankDomain, shipmentRef, itemCount (number), normalizedByVersion: "${versionLabel}" }.`,
+      '5. Throw Error on invalid/negative amounts or missing invoiceId.',
+    ].join('\n');
+
+    const tryEndpoint = async (
+      tier: RouterTier,
+      provider: string,
+      baseUrl: string,
+      model: string,
+      apiKey: string | null
+    ) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.max(this.timeoutMs, 15000));
+      try {
+        const headers: Record<string, string> = { 'content-type': 'application/json' };
+        if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+        const res = await fetch(`${baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers,
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            temperature: 0,
+            max_tokens: 1400,
+            messages: [
+              {
+                role: 'system',
+                content:
+                  'You output ONLY valid plain JavaScript defining `function runSkill(payload)`. No markdown fences, no commentary, no network/fs/process APIs.',
+              },
+              { role: 'user', content: prompt },
+            ],
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        let raw = data.choices?.[0]?.message?.content?.trim() ?? '';
+        raw = raw.replace(/^```(?:javascript|js)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        if (!raw.includes('function runSkill')) {
+          throw new Error('Model did not return function runSkill(payload)');
+        }
+        this.lastTier = tier;
+        this.lastModel = model;
+        return {
+          code: raw,
+          tier,
+          provider,
+          model,
+          latencyMs: Number((performance.now() - started).toFixed(2)),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    if (this.cloudApiKey && this.cloudProvider !== 'deterministic') {
+      try {
+        return await tryEndpoint(
+          'cloud',
+          this.cloudProvider,
+          this.cloudBaseUrl,
+          this.cloudModel,
+          this.cloudApiKey
+        );
+      } catch {
+        // fall through to local model or offline fallback
+      }
+    }
+
+    if (this.enableLocalProbe) {
+      try {
+        return await tryEndpoint(
+          'local-openai',
+          'ollama-vllm-local',
+          this.localBaseUrl,
+          this.localModel,
+          null
+        );
+      } catch {
+        // fall through to offline fallback
+      }
+    }
+
+    return null;
+  }
+
   async route(input: RouteAnalysisInput): Promise<RouterDecision> {
     const started = performance.now();
     let fallbackReason: string | null = null;

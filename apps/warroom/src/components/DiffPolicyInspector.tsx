@@ -85,8 +85,19 @@ export function DiffPolicyInspector({ candidate, policy, policyHash }: DiffPolic
           </span>
           <span className="text-white/25">|</span>
           <span className={candidate.adversarialCheck.passed ? 'text-[#00E676]' : 'text-[#FF2E55]'}>
-            Adversarial: {candidate.adversarialCheck.passed ? 'CLEAN' : 'BLOCKED'}
+            Adversarial: {candidate.adversarialCheck.passed ? 'CLEAN' : 'REJECTED'}
           </span>
+          {typeof candidate.policyManifestSnapshot?.synthesisOrigin === 'string' && (
+            <>
+              <span className="text-white/25">|</span>
+              <span className="text-[#00F0FF]">
+                Source: {String(candidate.policyManifestSnapshot.synthesisOrigin)}
+                {typeof candidate.policyManifestSnapshot?.model === 'string'
+                  ? ` (${String(candidate.policyManifestSnapshot.model)})`
+                  : ''}
+              </span>
+            </>
+          )}
         </div>
       )}
 

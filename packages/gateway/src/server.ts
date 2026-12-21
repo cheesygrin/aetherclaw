@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,25 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = __dirname.includes(`${path.sep}dist${path.sep}`)
   ? path.resolve(__dirname, '../../../..')
   : path.resolve(__dirname, '../../..');
+
+// Zero-dependency .env loader so REQUESTY_API_KEY and AETHERCLAW_CLOUD_MODEL work automatically
+const DOTENV_PATH = path.join(REPO_ROOT, '.env');
+if (existsSync(DOTENV_PATH)) {
+  for (const rawLine of readFileSync(DOTENV_PATH, 'utf-8').split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq === -1) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (key && process.env[key] === undefined) {
+      process.env[key] = val;
+    }
+  }
+}
 
 const HOST = process.env.AETHERCLAW_GATEWAY_HOST ?? '127.0.0.1';
 const PORT = Number(process.env.AETHERCLAW_GATEWAY_PORT ?? 8787);
@@ -92,9 +112,97 @@ export function createGatewayServer(gateway: AetherClawGateway) {
         return;
       }
 
+      if (req.method === 'POST' && pathname === '/api/openshell/run-task') {
+        const resTask = await gateway.runtimeDriver.runAllowedTaskInSandbox();
+        gateway.openclawRunner.recordExternalToolTrace(
+          'POST /api/openshell/run-task',
+          'openshell sandbox exec aetherclaw-sbx',
+          resTask.stdout || resTask.stderr
+        );
+        sendJson(res, resTask.ok ? 200 : 500, resTask);
+        return;
+      }
+
+      const vendorMemMatch = pathname.match(/^\/api\/memory\/vendor\/([^/]+)$/);
+      if (req.method === 'GET' && vendorMemMatch) {
+        const vendor = gateway.memory.lookupVendor(vendorMemMatch[1]);
+        gateway.openclawRunner.recordExternalToolTrace(
+          `GET /api/memory/vendor/${vendorMemMatch[1]}`,
+          vendorMemMatch[1],
+          vendor ? `trusted (${vendor.name})` : 'untrusted/unknown'
+        );
+        sendJson(res, 200, { found: Boolean(vendor), vendor });
+        return;
+      }
+
+      const shipMemMatch = pathname.match(/^\/api\/memory\/shipment\/([^/]+)$/);
+      if (req.method === 'GET' && shipMemMatch) {
+        const shipment = gateway.memory.lookupShipment(shipMemMatch[1]);
+        gateway.openclawRunner.recordExternalToolTrace(
+          `GET /api/memory/shipment/${shipMemMatch[1]}`,
+          shipMemMatch[1],
+          shipment ? `${shipment.status} (${shipment.carrier})` : 'not found'
+        );
+        sendJson(res, 200, { found: Boolean(shipment), shipment });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/openclaw/status') {
+        sendJson(res, 200, await gateway.openclawRunner.getStatus());
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/openclaw/sessions') {
+        sendJson(res, 200, { sessions: gateway.openclawRunner.listSessions() });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/openclaw/transcript') {
+        const md = gateway.openclawRunner.exportTranscriptMarkdown();
+        res.writeHead(200, {
+          'content-type': 'text/markdown; charset=utf-8',
+          'content-disposition': 'attachment; filename="aetherclaw-openclaw-transcript.md"',
+        });
+        res.end(md);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/openclaw/run') {
+        const body = await readJsonBody(req);
+        const prompt =
+          typeof body.prompt === 'string' && body.prompt.trim().length > 0
+            ? body.prompt.trim()
+            : 'Use your aetherclaw-openshell-deputy skill to verify inbound vendor invoice INV-2026-1041 from VND-NORTHSTAR (shipment SHP-8821, $1240.50). Look up vendor memory and shipment status via curl, run the OpenShell sandbox task, and post the verified result to /api/openclaw/webhook.';
+        const session = await gateway.openclawRunner.runAgentTurn({
+          prompt,
+          modelOverride: typeof body.model === 'string' ? body.model : undefined,
+        });
+        gateway.emit('openclaw_session', session);
+        sendJson(res, session.status === 'completed' ? 200 : 500, { session });
+        return;
+      }
+
       if (req.method === 'POST' && pathname === '/api/openclaw/webhook') {
         const body = await readJsonBody(req);
-        sendJson(res, 200, await gateway.ingestOpenClawWebhook(body));
+        const result = await gateway.ingestOpenClawWebhook(body);
+        gateway.openclawRunner.recordExternalToolTrace(
+          'POST /api/openclaw/webhook',
+          JSON.stringify(body).slice(0, 120),
+          `route=${String(result.route)}`
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/sabotage/poisoned-model-patch') {
+        sendJson(res, 201, gateway.injectPoisonedModelPatch());
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/attack-yourself') {
+        const body = await readJsonBody(req);
+        const rawInput = typeof body.input === 'string' ? body.input : '';
+        sendJson(res, 201, await gateway.attackItYourself(rawInput));
         return;
       }
 

@@ -245,6 +245,7 @@ export type WSMessage =
   | { type: 'candidate_update'; payload: ForgeCandidate }
   | { type: 'lease_update'; payload: ApprovalLease }
   | { type: 'receipt'; payload: ReceiptEntry }
+  | { type: 'openclaw_session'; payload: Record<string, unknown> }
   | {
       type: 'alert';
       payload: {
