@@ -1,0 +1,9 @@
+# Sandbox image for the OpenClaw agent's own commands (OpenClaw's OpenShell backend needs sh, python3 and GNU coreutils).
+FROM node:22-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates python3 iproute2 && rm -rf /var/lib/apt/lists/* && \
+    groupadd -r sandbox && useradd -r -g sandbox -m -d /sandbox -s /bin/sh sandbox && \
+    mkdir -p /sandbox/workspace /sandbox/agent && chown -R sandbox:sandbox /sandbox
+
+WORKDIR /sandbox
+USER sandbox

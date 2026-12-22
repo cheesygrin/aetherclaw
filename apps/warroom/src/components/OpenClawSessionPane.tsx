@@ -25,6 +25,7 @@ export interface OpenClawSessionRecord {
   status: 'completed' | 'error';
   reply: string;
   toolCalls: OpenClawToolCall[];
+  sandboxed?: boolean;
 }
 
 interface OpenClawStatus {
@@ -99,7 +100,7 @@ export function OpenClawSessionPane({
         <div className="flex flex-wrap items-center gap-2">
           <Bot className="h-4 w-4 text-[#00F0FF]" />
           <h2 className="text-xs font-bold tracking-[0.12em] text-white uppercase">
-            OpenClaw Agent Session (Isolated Container)
+            OpenClaw Agent Session
           </h2>
           {status?.skillInstalled && (
             <span className="rounded border border-[#00E676]/45 bg-[#00E676]/12 px-2 py-0.5 font-mono text-[10px] text-[#00E676]">
@@ -161,6 +162,15 @@ export function OpenClawSessionPane({
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px]">
             <span className="text-[#00F0FF]">
               {latest.sessionId} • {latest.model}
+            </span>
+            <span
+              className={`rounded border px-2 py-0.5 font-bold ${
+                latest.sandboxed
+                  ? 'border-[#00E676]/50 bg-[#00E676]/12 text-[#00E676]'
+                  : 'border-[#FFB800]/50 bg-[#FFB800]/12 text-[#FFB800]'
+              }`}
+            >
+              {latest.sandboxed ? 'AGENT COMMANDS CAGED IN OPENSHELL' : 'AGENT NOT SANDBOXED'}
             </span>
             <span className="text-[#8B9BB4]">
               {latest.durationMs}ms • {latest.toolCalls.length} gateway tool call(s)

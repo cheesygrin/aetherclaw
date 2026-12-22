@@ -1,0 +1,36 @@
+{
+  "agents": {
+    "defaults": {
+      "sandbox": {
+        "mode": "all",
+        "backend": "openshell",
+        "scope": "agent",
+        "workspaceAccess": "rw",
+        "docker": {
+          "env": {
+            "AETHERCLAW_GATEWAY_URL": "http://host.openshell.internal:8787"
+          }
+        }
+      }
+    }
+  },
+  "plugins": {
+    "entries": {
+      "openshell": {
+        "enabled": true,
+        "config": {
+          "mode": "remote",
+          "from": "aetherclaw-agent-sandbox:v1",
+          "gatewayEndpoint": "http://host.docker.internal:8080",
+          "policy": "/home/openclaw/.openclaw/agent-policy.yaml",
+          "autoProviders": false,
+          "remoteWorkspaceDir": "/sandbox/workspace",
+          "remoteAgentWorkspaceDir": "/sandbox/agent"
+        }
+      }
+    }
+  },
+  "gateway": {
+    "mode": "local"
+  }
+}

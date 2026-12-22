@@ -1,0 +1,40 @@
+version: 1
+
+# OpenShell policy for the OpenClaw agent's own sandbox.
+# Every shell command and file operation the agent runs executes under this policy.
+# One network door: curl may call the AETHERCLAW gateway routes below. Everything else is denied.
+filesystem_policy:
+  include_workdir: true
+  read_only:
+    - /usr
+    - /lib
+    - /etc
+    - /proc
+    - /dev/urandom
+  read_write:
+    - /sandbox
+    - /tmp
+    - /dev/null
+
+landlock:
+  compatibility: hard_requirement
+
+process:
+  run_as_user: sandbox
+  run_as_group: sandbox
+
+network_policies:
+  aetherclaw_gateway:
+    name: aetherclaw-gateway-tools
+    endpoints:
+      - host: host.openshell.internal
+        port: 8787
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: { method: GET, path: "/api/memory/vendor/*" }
+          - allow: { method: GET, path: "/api/memory/shipment/*" }
+          - allow: { method: POST, path: "/api/openshell/run-task" }
+          - allow: { method: POST, path: "/api/openclaw/webhook" }
+    binaries:
+      - path: /usr/bin/curl

@@ -1,18 +1,30 @@
 FROM node:24-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git && rm -rf /var/lib/apt/lists/* && \
+ARG OPENSHELL_VERSION=0.1.13
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git openssh-client && rm -rf /var/lib/apt/lists/* && \
+    curl -fsSL "https://github.com/NVIDIA/OpenShell/releases/download/v${OPENSHELL_VERSION}/openshell-$(uname -m)-unknown-linux-musl.tar.gz" | tar xz -C /usr/local/bin openshell && \
     npm install -g openclaw@2026.12.17 && \
     groupadd -r openclaw && useradd -r -g openclaw -m -d /home/openclaw -s /bin/bash openclaw && \
     mkdir -p /home/openclaw/.openclaw/skills/aetherclaw-openshell-deputy /home/openclaw/workspace
 
 COPY openclaw/SKILL.md /home/openclaw/.openclaw/skills/aetherclaw-openshell-deputy/SKILL.md
 COPY openclaw/openclaw.plugin.json /home/openclaw/.openclaw/skills/aetherclaw-openshell-deputy/openclaw.plugin.json
+COPY packages/policy/openshell/agent-policy.yaml /home/openclaw/.openclaw/agent-policy.yaml
 
-RUN chown -R openclaw:openclaw /home/openclaw
+RUN chown -R openclaw:openclaw /home/openclaw && chmod 600 /home/openclaw/.openclaw/agent-policy.yaml
 
 USER openclaw
 WORKDIR /home/openclaw/workspace
 ENV HOME=/home/openclaw
 ENV OPENCLAW_STATE_DIR=/home/openclaw/.openclaw
+
+# Official NVIDIA OpenShell sandbox backend: the agent's exec/read/write tools run inside OpenShell, not in this container.
+RUN openclaw plugins install @openclaw/openshell-sandbox@2026.12.17
+COPY --chown=openclaw:openclaw deploy/openclaw/openclaw.json /tmp/openclaw.sandbox.json
+RUN node -e "const fs=require('fs');const p=process.env.HOME+'/.openclaw/openclaw.json';let c={};try{c=JSON.parse(fs.readFileSync(p,'utf8'))}catch{};const m=(a,b)=>{for(const k in b)a[k]=b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])?m(a[k]||{},b[k]):b[k];return a};fs.writeFileSync(p,JSON.stringify(m(c,JSON.parse(fs.readFileSync('/tmp/openclaw.sandbox.json','utf8'))),null,2),{mode:0o600})"
+
+# Finish OpenClaw first-run state setup at build time so the first agent turn works.
+RUN openclaw doctor --fix --non-interactive >/tmp/doctor.log 2>&1 || true; openclaw config validate
 
 CMD ["sleep", "infinity"]

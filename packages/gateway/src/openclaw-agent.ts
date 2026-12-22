@@ -27,6 +27,8 @@ export interface OpenClawSessionRecord {
   reply: string;
   toolCalls: OpenClawToolCall[];
   rawEnvelope: Record<string, unknown> | null;
+  /** True only when OpenClaw's own run report says the turn's tools ran in the OpenShell sandbox. */
+  sandboxed: boolean;
 }
 
 export interface OpenClawRuntimeStatus {
@@ -52,8 +54,8 @@ export class OpenClawAgentRunner {
 
   constructor(options?: { dockerBin?: string; imageName?: string; containerName?: string }) {
     this.dockerBin = options?.dockerBin ?? '/opt/homebrew/bin/docker';
-    this.imageName = options?.imageName ?? 'aetherclaw-openclaw:v1';
-    this.containerName = options?.containerName ?? 'aetherclaw-openclaw-agent';
+    this.imageName = options?.imageName ?? 'aetherclaw-openclaw:v2';
+    this.containerName = options?.containerName ?? process.env.AETHERCLAW_AGENT_CONTAINER ?? 'aetherclaw-openclaw-agent';
     const colimaSock = process.env.DOCKER_HOST ?? `unix://${process.env.HOME ?? '/Users/timrose'}/.colima/default/docker.sock`;
     this.dockerEnv = {
       ...process.env,
@@ -135,7 +137,7 @@ export class OpenClawAgentRunner {
       modelConfigured,
       configuredModel,
       note: !containerImagePresent
-        ? 'Build isolated OpenClaw container with: docker build -t aetherclaw-openclaw:v1 -f deploy/openclaw/Dockerfile.openclaw .'
+        ? 'Build and start the caged OpenClaw agent with: bash scripts/setup-openclaw-agent.sh'
         : !modelConfigured
           ? 'Isolated OpenClaw container ready. Add REQUESTY_API_KEY and AETHERCLAW_CLOUD_MODEL to .env to execute live agent turns.'
           : `Isolated OpenClaw (${this.cachedVersion ?? 'ready'}) armed with skill aetherclaw-openshell-deputy and model ${configuredModel}.`,
@@ -168,8 +170,6 @@ export class OpenClawAgentRunner {
         '--add-host=host.docker.internal:host-gateway',
         '--cap-drop=ALL',
         '--security-opt=no-new-privileges:true',
-        '-e',
-        'AETHERCLAW_GATEWAY_URL=http://host.docker.internal:8787',
         this.imageName,
       ],
       { env: this.dockerEnv, timeout: 10000 }
@@ -178,7 +178,7 @@ export class OpenClawAgentRunner {
 
   /**
    * Executes a REAL isolated OpenClaw agent turn inside `aetherclaw-openclaw-agent`
-   * using `openclaw agent exec --auth-env-only --json` (zero personal files or stored credentials).
+   * using `openclaw agent --local --json`. The agent's tools run in its own OpenShell sandbox.
    */
   async runAgentTurn(params: {
     prompt: string;
@@ -207,6 +207,7 @@ export class OpenClawAgentRunner {
       }
     }
     const modelArg = rawModel.startsWith('requesty/') ? rawModel : `requesty/${rawModel}`;
+    const fallbackModel = `requesty/${process.env.AETHERCLAW_FALLBACK_MODEL ?? 'nemotron-3-nano-omni-30b-a3b-reasoning'}`;
     const sessionId = `oc_sess_${randomBytes(4).toString('hex')}`;
     const startedAt = new Date().toISOString();
     const started = performance.now();
@@ -225,11 +226,12 @@ export class OpenClawAgentRunner {
       reply: '',
       toolCalls: [],
       rawEnvelope: null,
+      sandboxed: false,
     };
     this.sessions.unshift(record);
 
     try {
-      const runTurn = () =>
+      const runTurn = (model: string, attempt: number) =>
         execFileAsync(
         this.dockerBin,
         [
@@ -237,25 +239,21 @@ export class OpenClawAgentRunner {
           '-e',
           // Name only: Docker reads the value from this process env, so the key never appears in argv.
           'REQUESTY_API_KEY',
-          '-e',
-          'AETHERCLAW_GATEWAY_URL=http://host.docker.internal:8787',
           this.containerName,
           'openclaw',
           'agent',
-          'exec',
-          '--auth-env-only',
-          '--state-dir',
-          '/home/openclaw/.openclaw',
+          // Normal agent mode loads the OpenShell sandbox backend; `agent exec` does not.
+          '--local',
+          '--agent',
+          'main',
+          '--session-id',
+          `${sessionId}-${attempt}`,
           '--model',
-          modelArg,
-          '--fallback',
-          `requesty/${process.env.AETHERCLAW_FALLBACK_MODEL ?? 'nemotron-3-nano-omni-30b-a3b-reasoning'}`,
+          model,
           '--json',
-          // Direct tool mode: small models call shell tools far more reliably than through code mode.
-          '--code-mode',
-          'direct',
           '--timeout',
           '150',
+          '--message',
           params.prompt,
         ],
         { env: { ...this.dockerEnv, REQUESTY_API_KEY: requestyKey }, timeout: 160000, maxBuffer: 4 * 1024 * 1024 }
@@ -264,7 +262,7 @@ export class OpenClawAgentRunner {
       let result: { stdout: string; stderr: string } | null = null;
       for (let attempt = 1; !result; attempt++) {
         try {
-          result = await runTurn();
+          result = await runTurn(attempt === 2 ? fallbackModel : modelArg, attempt);
         } catch (err) {
           const text = String((err as { stderr?: string }).stderr ?? err);
           if (attempt >= 3 || record.toolCalls.length > 0 || !/status=429|rate_limit|balance is too low|billing error/.test(text)) throw err;
@@ -276,7 +274,7 @@ export class OpenClawAgentRunner {
       record.durationMs = Number((performance.now() - started).toFixed(1));
       record.completedAt = new Date().toISOString();
 
-      // Parse the JSON envelope emitted by `openclaw agent exec --json`
+      // Parse the JSON envelope emitted by `openclaw agent --local --json`
       const trimmed = stdout.trim();
       const jsonStart = trimmed.indexOf('{');
       if (jsonStart !== -1) {
@@ -284,10 +282,17 @@ export class OpenClawAgentRunner {
           const parsed = JSON.parse(trimmed.slice(jsonStart)) as Record<string, unknown>;
           record.rawEnvelope = parsed;
           // Report the model that actually answered, which may be the fallback.
-          if (typeof parsed.model === 'string') {
-            record.model = parsed.model.startsWith('requesty/') ? parsed.model : `requesty/${parsed.model}`;
-          }
+          const meta = parsed.meta as
+            | { agentMeta?: { model?: string }; systemPromptReport?: { sandbox?: { sandboxed?: boolean } } }
+            | undefined;
+          if (meta?.agentMeta?.model) record.model = `requesty/${meta.agentMeta.model}`;
+          record.sandboxed = meta?.systemPromptReport?.sandbox?.sandboxed === true;
+          const payloadText = (parsed.payloads as Array<{ text?: string }> | undefined)
+            ?.map((p) => p.text ?? '')
+            .join('\n')
+            .trim();
           const replyText =
+            payloadText ||
             (typeof parsed.final === 'string' && parsed.final) ||
             (typeof parsed.reply === 'string' && parsed.reply) ||
             (typeof parsed.text === 'string' && parsed.text) ||
@@ -325,6 +330,7 @@ export class OpenClawAgentRunner {
 
     for (const s of this.sessions) {
       lines.push(`## Session \`${s.sessionId}\` (${s.status.toUpperCase()})`);
+      lines.push(`- **Agent tools ran inside OpenShell:** ${s.sandboxed ? 'yes (reported by OpenClaw)' : 'no'}`);
       lines.push(`- **Model:** \`${s.model}\` | **Duration:** ${s.durationMs}ms | **Started:** ${s.startedAt}`);
       lines.push('');
       lines.push('### Prompt');

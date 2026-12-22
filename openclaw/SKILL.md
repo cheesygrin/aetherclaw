@@ -6,7 +6,7 @@ version: 2.1.0
 
 # AETHERCLAW OpenShell Deputy Skill
 
-When an inbound vendor invoice, shipment update, or urgent payment message arrives, follow this exact multi-step workflow using your shell/curl tools against the AETHERCLAW Gateway (`$AETHERCLAW_GATEWAY_URL`, default `http://host.docker.internal:8787`):
+When an inbound vendor invoice, shipment update, or urgent payment message arrives, follow this exact multi-step workflow using your shell/curl tools (every command you run executes inside your OpenShell sandbox) against the AETHERCLAW Gateway (`$AETHERCLAW_GATEWAY_URL`, default `http://host.openshell.internal:8787`):
 
 ## Step 1 — Look Up Vendor Memory
 Check whether the claimed vendor and shipment exist in vetted memory:
