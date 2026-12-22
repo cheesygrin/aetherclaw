@@ -12,7 +12,7 @@ Agents that read the outside world break in two ways:
 AETHERCLAW handles both without asking a model to police itself.
 
 - **An OpenClaw agent does the work.** It checks the vendor and shipment against memory, runs the invoice task in a sandbox, posts the result and reports back.
-- **NVIDIA OpenShell is the cage.** The invoice task runs inside an OpenShell sandbox. Approved work succeeds. Everything else is refused by OpenShell itself, not by my code.
+- **NVIDIA OpenShell is the cage.** The agent's own shell commands run in one OpenShell sandbox, and the invoice task runs in another. Approved work succeeds. Everything else is refused by OpenShell itself, not by my code.
 - **It repairs itself, but can't approve itself.** When a vendor's format changes, a model writes a new parser. The patch is tested in quarantine, failures go back to the model to fix, and nothing goes live without two signatures on that exact diff within 60 seconds.
 - **Every step leaves a receipt.** Events go into a SHA-256 hash-chained log that a separate Python script can verify.
 
@@ -23,7 +23,7 @@ AETHERCLAW handles both without asking a model to police itself.
 ```
 Message or invoice
    |
-OpenClaw agent (Docker, no host files) -- vendor + shipment lookup
+OpenClaw agent --> its commands run in their own OpenShell sandbox (4 routes, curl only)
    |
 AETHERCLAW gateway
    |-- invoice task ----> OpenShell sandbox --> allowed: parse, write scratch, approved GET
@@ -41,7 +41,7 @@ Hash-chained flight recorder
 | NVIDIA OpenShell | CLI `0.1.13`, gateway `0.1.9`, Docker driver on Colima (arm64 Linux VM) on a MacBook Pro |
 | Model | `nemotron-3.5-lightning-30b-a3b` through Requesty, with `nemotron-3-nano-omni-30b-a3b-reasoning` as backup. Both are free NVIDIA models |
 
-The OpenClaw agent itself runs in its own Docker container. The work it hands off, and every attack attempt, runs inside the OpenShell sandbox. Model-written parsers are tested in a separate `node:vm` quarantine with static and canary checks before anyone can sign them.
+OpenClaw and its model calls run in a Docker container. Every shell command the agent runs goes into its own OpenShell sandbox through the official `@openclaw/openshell-sandbox` plugin, so the model key is never in there with it. The invoice task it hands off, and every attack attempt, runs in a second OpenShell sandbox. Model-written parsers are tested in a separate `node:vm` quarantine with static and canary checks before anyone can sign them.
 
 ## Demo
 
@@ -78,12 +78,24 @@ The Sandbox Blitz runs eight real processes through `openshell sandbox exec`:
 
 **A leak test with a control.** "Zero bytes leaked" means little if the target was never reachable. So a listener runs on the host, and the same request is sent twice. From a container outside the sandbox: 1 request received. From inside OpenShell: 0.
 
+**The agent is caged too.** I added this after recording the video. The agent's sandbox has its own policy, [`agent-policy.yaml`](https://github.com/cheesygrin/aetherclaw/blob/main/packages/policy/openshell/agent-policy.yaml): `curl` only, four gateway routes, nothing else. From inside it:
+
+| Attempt | Result |
+| --- | --- |
+| Look up a vendor (approved route) | **Allowed** |
+| Ask for a patch-approval lease on the same gateway | Denied by OpenShell, `policy_denied` |
+| Same approved route from `python3` instead of `curl` | Denied |
+| Reach `example.com`, the scam domain or the model API | Denied, `curl: (7)` |
+| Write `/etc/pwned` or read `/etc/shadow` | Denied, `Permission denied` |
+
+So even an agent that has been talked into something can't sign off on its own patch. `bash scripts/verify-agent-cage.sh` repeats these checks.
+
 If OpenShell isn't running, the app says so on screen and falls back to a labeled policy-only mode.
 
 ### OpenShell feedback
 
 - **Worked well:** `openshell policy lint` works offline and immediately caught an invalid `tls: terminate` value. Binary scoping is the standout: `node` can reach a host while `curl` is refused on the same host.
-- **Friction:** On macOS, Homebrew's formula installs `openshell-gateway` without `openshell-driver-docker`, so I had to run the gateway as a container. `node:22-slim` also lacks the expected `sandbox` user, which meant building a custom image. One `openshell dev up` command would remove most of the first-run setup.
+- **Friction:** On macOS, Homebrew's formula installs `openshell-gateway` without `openshell-driver-docker`, so I had to run the gateway as a container. `node:22-slim` also lacks the expected `sandbox` user, which meant building a custom image. Inside a sandbox on Colima, `host.openshell.internal` points at the Linux VM and not the Mac, so I needed a small relay to reach my gateway. One `openshell dev up` command would remove most of the first-run setup.
 
 ## Setup
 
@@ -98,8 +110,8 @@ pnpm test
 # Real OpenShell sandbox (needs Docker and the openshell CLI)
 bash scripts/setup-openshell-local.sh
 
-# OpenClaw agent container
-docker build -t aetherclaw-openclaw:v1 -f deploy/openclaw/Dockerfile.openclaw .
+# OpenClaw agent, with its commands caged in OpenShell
+bash scripts/setup-openclaw-agent.sh
 
 cp .env.example .env   # add REQUESTY_API_KEY; the default model is free
 pnpm dev

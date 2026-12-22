@@ -320,7 +320,7 @@ export class OpenClawAgentRunner {
 
   exportTranscriptMarkdown(): string {
     const lines: string[] = [
-      '# AETHERCLAW — Isolated OpenClaw Agent Session Transcript',
+      '# AETHERCLAW: OpenClaw Agent Session Transcript',
       '',
       `- **Container:** \`${this.containerName}\` (non-root \`openclaw\`, zero host credentials)`,
       `- **Skill:** \`aetherclaw-openshell-deputy\` (\`openclaw/SKILL.md\`)`,
@@ -330,7 +330,7 @@ export class OpenClawAgentRunner {
 
     for (const s of this.sessions) {
       lines.push(`## Session \`${s.sessionId}\` (${s.status.toUpperCase()})`);
-      lines.push(`- **Agent tools ran inside OpenShell:** ${s.sandboxed ? 'yes (reported by OpenClaw)' : 'no'}`);
+      lines.push(`- **Agent tools ran inside OpenShell:** ${s.sandboxed ? 'yes (reported by OpenClaw)' : s.status === 'error' ? 'not reported (turn interrupted)' : 'no'}`);
       lines.push(`- **Model:** \`${s.model}\` | **Duration:** ${s.durationMs}ms | **Started:** ${s.startedAt}`);
       lines.push('');
       lines.push('### Prompt');

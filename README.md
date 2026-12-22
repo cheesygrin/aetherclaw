@@ -61,8 +61,8 @@ pnpm verify:policy
 # 4. (Optional, requires Docker + openshell CLI) Start live NVIDIA OpenShell gateway & sandbox
 bash scripts/setup-openshell-local.sh
 
-# 5. (Optional, requires Docker) Build isolated OpenClaw 2026.12.17 agent container
-docker build -t aetherclaw-openclaw:v1 -f deploy/openclaw/Dockerfile.openclaw .
+# 5. (Optional, requires step 4) Build and start the OpenClaw 2026.12.17 agent, caged in its own OpenShell sandbox
+bash scripts/setup-openclaw-agent.sh
 
 # 6. Launch Gateway (:8787) and War-Room UI (:3000) simultaneously
 pnpm dev
@@ -73,6 +73,19 @@ Open **http://127.0.0.1:3000** in your browser.
 **Verified Runtime Versions:**
 - OpenClaw: `2026.12.17 (db01929)` (pinned in `deploy/openclaw/Dockerfile.openclaw`)
 - NVIDIA OpenShell: CLI `0.1.13`, gateway `0.1.9` (`ghcr.io/nvidia/openshell/gateway:latest`), sandbox `aetherclaw-sbx` (`8` real sandbox probes: `1` allowed task + `7` denied attacks)
+
+### Two OpenShell sandboxes
+
+| Sandbox | What runs in it | Policy |
+| :--- | :--- | :--- |
+| `aetherclaw-sbx` | The invoice task and every Sandbox Blitz attack | `packages/policy/openshell/policy.yaml` |
+| `oc-…` (created by OpenClaw) | Every shell command the OpenClaw agent runs, through the official `@openclaw/openshell-sandbox` plugin | `packages/policy/openshell/agent-policy.yaml` |
+
+The agent's own sandbox can use `curl` on four gateway routes and nothing else. OpenClaw and the model call stay in the OpenClaw container, so the model API key never enters the sandbox. After one agent turn, try to break out of it:
+
+```bash
+bash scripts/verify-agent-cage.sh   # 1 allowed call, 10 that must fail
+```
 
 ### Docker Compose (Hardened Runtime with Health Checks)
 

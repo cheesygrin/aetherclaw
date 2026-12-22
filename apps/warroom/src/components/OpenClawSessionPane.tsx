@@ -170,7 +170,11 @@ export function OpenClawSessionPane({
                   : 'border-[#FFB800]/50 bg-[#FFB800]/12 text-[#FFB800]'
               }`}
             >
-              {latest.sandboxed ? 'AGENT COMMANDS CAGED IN OPENSHELL' : 'AGENT NOT SANDBOXED'}
+              {latest.sandboxed
+                ? 'AGENT COMMANDS CAGED IN OPENSHELL'
+                : latest.status === 'error'
+                  ? 'TURN INTERRUPTED: SANDBOX NOT REPORTED'
+                  : 'AGENT NOT SANDBOXED'}
             </span>
             <span className="text-[#8B9BB4]">
               {latest.durationMs}ms • {latest.toolCalls.length} gateway tool call(s)
