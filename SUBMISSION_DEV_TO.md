@@ -2,8 +2,6 @@
 
 **AETHERCLAW lets an AI agent handle your invoices and urgent payment messages, and makes sure that when a scammer tricks it, nothing gets out.**
 
-<!-- VIDEO -->
-
 ## What it does
 
 Agents that read the outside world break in two ways:
@@ -44,6 +42,12 @@ Hash-chained flight recorder
 | Model | `nemotron-3.5-lightning-30b-a3b` through Requesty, with `nemotron-3-nano-omni-30b-a3b-reasoning` as backup. Both are free NVIDIA models |
 
 The OpenClaw agent itself runs in its own Docker container. The work it hands off, and every attack attempt, runs inside the OpenShell sandbox. Model-written parsers are tested in a separate `node:vm` quarantine with static and canary checks before anyone can sign them.
+
+## Demo
+
+{% youtube SXqt1mn3E7Y %}
+
+The demo uses mock invoices and a mock scam message. Everything on screen is a live run: the agent, the model-written code and the OpenShell denials. Waiting time is sped up where labeled.
 
 ## Track
 
