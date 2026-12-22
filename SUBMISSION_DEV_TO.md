@@ -16,7 +16,7 @@ AETHERCLAW handles both without asking a model to police itself.
 - **It repairs itself, but can't approve itself.** When a vendor's format changes, a model writes a new parser. The patch is tested in quarantine, failures go back to the model to fix, and nothing goes live without two signatures on that exact diff within 60 seconds.
 - **Every step leaves a receipt.** Events go into a SHA-256 hash-chained log that a separate Python script can verify.
 
-![The live OpenClaw agent completing four steps on its own](https://raw.githubusercontent.com/cheesygrin/aetherclaw/main/docs/openclaw-agent.jpg)
+![The live OpenClaw agent completing four steps, with its commands caged in OpenShell](https://raw.githubusercontent.com/cheesygrin/aetherclaw/main/docs/openclaw-agent-caged.jpg)
 
 ## How it works
 
