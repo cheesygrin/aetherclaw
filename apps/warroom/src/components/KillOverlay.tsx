@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ShieldAlert } from 'lucide-react';
 
 interface KillOverlayProps {
@@ -18,11 +18,14 @@ export function KillOverlay({
   backendLabel,
   onDismiss,
 }: KillOverlayProps) {
+  // The parent re-renders every heartbeat; a ref keeps that from restarting the timer.
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
   useEffect(() => {
     if (!visible) return;
-    const id = setTimeout(onDismiss, 3600);
+    const id = setTimeout(() => dismissRef.current(), 3600);
     return () => clearTimeout(id);
-  }, [visible, onDismiss]);
+  }, [visible]);
 
   if (!visible) return null;
 
