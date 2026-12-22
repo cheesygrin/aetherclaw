@@ -39,7 +39,7 @@ Hash-chained flight recorder
 | --- | --- |
 | OpenClaw | `2026.12.17 (db01929)`, non-root Docker container, `--cap-drop=ALL`, no host mounts |
 | NVIDIA OpenShell | CLI `0.1.13`, gateway `0.1.9`, Docker driver on Colima (arm64 Linux VM) on a MacBook Pro |
-| Model | `nemotron-3.5-lightning-30b-a3b` (NVIDIA Nemotron) through Requesty |
+| Model | `nemotron-3.5-lightning-30b-a3b` through Requesty, with `nemotron-3-nano-omni-30b-a3b-reasoning` as backup. Both are free NVIDIA models |
 
 The OpenClaw agent itself runs in its own Docker container. The work it hands off, and every attack attempt, runs inside the OpenShell sandbox. Model-written parsers are tested in a separate `node:vm` quarantine with static and canary checks before anyone can sign them.
 

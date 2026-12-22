@@ -98,7 +98,7 @@ export class TieredModelRouter {
       '2. Support legacy schema "invoice.v2" (meta.docId, issuer.code, issuer.displayName, issuer.billingDomain, settlement.amountDueUsd, settlement.currencyCode, settlement.dueBy, logistics.trackingRef, lineItems).',
       `3. Support this NEW vendor JSON payload: ${JSON.stringify(unknownPayload)}`,
       `4. Return an object with exact keys: { schema, invoiceId, vendorId, vendorName, totalUsd (number, reject negative), currency, dueDate, bankDomain, shipmentRef, itemCount (number), normalizedByVersion: "${versionLabel}" }.`,
-      '5. Throw Error on invalid/negative amounts or missing invoiceId. Amounts may be numbers or strings such as "$1,895.75".',
+      '5. Throw Error on invalid/negative amounts or missing invoiceId. Amounts may be numbers or strings such as "$1,895.75": strip symbols and convert with Number() before any numeric check.',
       ...(context.legacyExamples?.length
         ? [`Real legacy payloads it must keep supporting: ${JSON.stringify(context.legacyExamples)}`]
         : []),
@@ -119,7 +119,7 @@ export class TieredModelRouter {
       apiKey: string | null
     ) => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), Math.max(this.timeoutMs, 60000));
+      const timer = setTimeout(() => controller.abort(), Math.max(this.timeoutMs, 45000));
       try {
         const headers: Record<string, string> = { 'content-type': 'application/json' };
         if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -131,6 +131,8 @@ export class TieredModelRouter {
             model,
             temperature: 0,
             max_tokens: 8000,
+            // Fast drafts: quarantine tests are the check, and failures go straight back for repair.
+            ...(tier === 'cloud' ? { reasoning_effort: 'none' } : {}),
             messages: [
               {
                 role: 'system',
@@ -172,7 +174,9 @@ export class TieredModelRouter {
             'cloud',
             this.cloudProvider,
             this.cloudBaseUrl,
-            this.cloudModel,
+            attempt < 3 || this.cloudProvider !== 'requesty'
+              ? this.cloudModel
+              : (process.env.AETHERCLAW_FALLBACK_MODEL ?? 'nemotron-3-nano-omni-30b-a3b-reasoning'),
             this.cloudApiKey
           );
         } catch (err) {

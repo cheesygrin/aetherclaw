@@ -1059,7 +1059,7 @@ export class AetherClawGateway extends EventEmitter {
       : await this.router.route({
           task: 'schema_drift_diagnosis',
           summary: `Unknown custom schema ${schemaName}`,
-          deterministicReply: `No live model key configured — offline structural fallback synthesized parser for "${schemaName}" in Quarantine Forge.`,
+          deterministicReply: `No live model answered — offline structural fallback synthesized parser for "${schemaName}" in Quarantine Forge.`,
         });
     incident.routerDecision = routerDecision;
     const r3 = this.record(incident, 'model_route', 'memory_route', llmPatch ? llmPatch.provider : 'tiered-router', 'info', routerDecision.summary, {
@@ -1078,9 +1078,9 @@ export class AetherClawGateway extends EventEmitter {
       customPayload,
       requireTwoKeyLease: true,
     });
-    // Self-repair: hand the model its own quarantine failures (max 2 rounds). Every rejected attempt is ledgered.
+    // Self-repair: hand the model its own quarantine failures (max 3 rounds). Every rejected attempt is ledgered.
     let repairRounds = 0;
-    while (llmPatch && repairRounds < 2 && !candidate.contractTests.every((t) => t.passed)) {
+    while (llmPatch && repairRounds < 3 && !candidate.contractTests.every((t) => t.passed)) {
       const failed = candidate.contractTests.filter((t) => !t.passed);
       repairRounds++;
       this.record(incident, 'forge_quarantine', 'quarantine_forge', 'dynamic-forge', 'warn', `Quarantine rejected model patch (${candidate.contractTests.length - failed.length}/${candidate.contractTests.length} tests) — sending failures back to ${llmPatch.model}, repair round ${repairRounds}`, {
