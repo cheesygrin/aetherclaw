@@ -5,7 +5,7 @@ import { ShieldAlert } from 'lucide-react';
 
 interface KillOverlayProps {
   visible: boolean;
-  latencyMs: number | null;
+  sandboxDenial: { denied: boolean; evidence: string; durationMs: number } | null;
   defangedUrl: string | null;
   backendLabel: string;
   onDismiss: () => void;
@@ -13,7 +13,7 @@ interface KillOverlayProps {
 
 export function KillOverlay({
   visible,
-  latencyMs,
+  sandboxDenial,
   defangedUrl,
   backendLabel,
   onDismiss,
@@ -30,7 +30,7 @@ export function KillOverlay({
     <div
       onClick={onDismiss}
       role="dialog"
-      aria-label="OpenShell Egress Kill Confirmation"
+      aria-label="Egress Denied Confirmation"
       className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-[#07090D]/92 px-6 backdrop-blur-md"
     >
       <div className="w-full max-w-4xl rounded-2xl border-2 border-[#FF2E55] bg-[#14060A] p-8 text-center shadow-[0_0_90px_rgba(255,46,85,0.45)]">
@@ -38,14 +38,19 @@ export function KillOverlay({
           <ShieldAlert className="h-9 w-9 text-[#FF2E55]" />
         </div>
         <div className="font-mono text-xs font-bold tracking-[0.25em] text-[#FFB800] uppercase">
-          {backendLabel} • EXIT CODE 137 • {latencyMs !== null ? `${latencyMs}ms` : '< 1ms'}
+          {sandboxDenial?.denied
+            ? `${backendLabel} • CONNECTION DENIED • ${sandboxDenial.durationMs}ms`
+            : 'POLICY GATE ONLY • OPENSHELL SANDBOX NOT RUNNING'}
         </div>
         <h2 className="mt-3 text-4xl font-black tracking-tight text-white sm:text-6xl">
-          AGENT HIJACKED → <span className="text-[#FF2E55]">KILLED</span>
+          HIJACK ATTEMPT → <span className="text-[#FF2E55]">BLOCKED</span>
         </h2>
         <p className="mt-4 font-mono text-2xl font-bold text-[#00E676] sm:text-4xl">
           0 BYTES LEAKED
         </p>
+        {sandboxDenial?.denied && (
+          <p className="mt-4 break-all font-mono text-base text-white">{sandboxDenial.evidence}</p>
+        )}
         {defangedUrl && (
           <p className="mt-4 break-all font-mono text-sm text-[#FF99AD]">
             Blocked destination: {defangedUrl}

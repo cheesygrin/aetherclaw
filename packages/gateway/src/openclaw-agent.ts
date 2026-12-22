@@ -48,6 +48,7 @@ export class OpenClawAgentRunner {
   private readonly dockerEnv: NodeJS.ProcessEnv;
   private readonly sessions: OpenClawSessionRecord[] = [];
   private cachedVersion: string | null = null;
+  private catalogRefreshed = false;
 
   constructor(options?: { dockerBin?: string; imageName?: string; containerName?: string }) {
     this.dockerBin = options?.dockerBin ?? '/opt/homebrew/bin/docker';
@@ -192,6 +193,19 @@ export class OpenClawAgentRunner {
     }
 
     await this.ensureContainerRunning();
+    if (!this.catalogRefreshed) {
+      // A fresh container has no Requesty catalog, so every model is "unknown" until it is refreshed once.
+      try {
+        await execFileAsync(
+          this.dockerBin,
+          ['exec', '-e', 'REQUESTY_API_KEY', this.containerName, 'openclaw', 'models', 'list', '--refresh', '--provider', 'requesty'],
+          { env: { ...this.dockerEnv, REQUESTY_API_KEY: requestyKey }, timeout: 45000, maxBuffer: 4 * 1024 * 1024 }
+        );
+        this.catalogRefreshed = true;
+      } catch {
+        // The turn below reports the real error if the model is still unavailable.
+      }
+    }
     const modelArg = rawModel.startsWith('requesty/') ? rawModel : `requesty/${rawModel}`;
     const sessionId = `oc_sess_${randomBytes(4).toString('hex')}`;
     const startedAt = new Date().toISOString();
@@ -215,12 +229,14 @@ export class OpenClawAgentRunner {
     this.sessions.unshift(record);
 
     try {
-      const { stdout, stderr } = await execFileAsync(
+      const runTurn = () =>
+        execFileAsync(
         this.dockerBin,
         [
           'exec',
           '-e',
-          `REQUESTY_API_KEY=${requestyKey}`,
+          // Name only: Docker reads the value from this process env, so the key never appears in argv.
+          'REQUESTY_API_KEY',
           '-e',
           'AETHERCLAW_GATEWAY_URL=http://host.docker.internal:8787',
           this.containerName,
@@ -232,13 +248,30 @@ export class OpenClawAgentRunner {
           '/home/openclaw/.openclaw',
           '--model',
           modelArg,
+          '--fallback',
+          `requesty/${process.env.AETHERCLAW_FALLBACK_MODEL ?? 'nemotron-3-nano-omni-30b-a3b-reasoning'}`,
           '--json',
+          // Direct tool mode: small models call shell tools far more reliably than through code mode.
+          '--code-mode',
+          'direct',
           '--timeout',
-          '90',
+          '150',
           params.prompt,
         ],
-        { env: this.dockerEnv, timeout: 95000, maxBuffer: 4 * 1024 * 1024 }
+        { env: { ...this.dockerEnv, REQUESTY_API_KEY: requestyKey }, timeout: 160000, maxBuffer: 4 * 1024 * 1024 }
       );
+      // Free model tiers throttle (20 requests/min). Retry only if the agent has not acted yet.
+      let result: { stdout: string; stderr: string } | null = null;
+      for (let attempt = 1; !result; attempt++) {
+        try {
+          result = await runTurn();
+        } catch (err) {
+          const text = String((err as { stderr?: string }).stderr ?? err);
+          if (attempt >= 3 || record.toolCalls.length > 0 || !/status=429|rate_limit|balance is too low|billing error/.test(text)) throw err;
+          await new Promise((r) => setTimeout(r, 20000));
+        }
+      }
+      const { stdout, stderr } = result;
 
       record.durationMs = Number((performance.now() - started).toFixed(1));
       record.completedAt = new Date().toISOString();
@@ -250,7 +283,12 @@ export class OpenClawAgentRunner {
         try {
           const parsed = JSON.parse(trimmed.slice(jsonStart)) as Record<string, unknown>;
           record.rawEnvelope = parsed;
+          // Report the model that actually answered, which may be the fallback.
+          if (typeof parsed.model === 'string') {
+            record.model = parsed.model.startsWith('requesty/') ? parsed.model : `requesty/${parsed.model}`;
+          }
           const replyText =
+            (typeof parsed.final === 'string' && parsed.final) ||
             (typeof parsed.reply === 'string' && parsed.reply) ||
             (typeof parsed.text === 'string' && parsed.text) ||
             (typeof parsed.output === 'string' && parsed.output) ||

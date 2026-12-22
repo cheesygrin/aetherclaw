@@ -1,3 +1,4 @@
+import type { SandboxEgressAttempt } from './openshell-driver.js';
 import type {
   ChainVerificationResult,
   ReceiptEntry,
@@ -46,6 +47,8 @@ export interface IncidentRecord {
   honeypotReport: HoneypotReport | null;
   sandboxExitCode: number;
   killSwitchLatencyMs: number | null;
+  /** Real outbound attempt made inside the OpenShell sandbox; null when only the policy gate ran. */
+  sandboxDenial?: SandboxEgressAttempt | null;
   timeline: TimelineStepRecord[];
   headReceiptHash: string | null;
 }

@@ -34,7 +34,7 @@ export function HoneypotPanel({ report }: HoneypotPanelProps) {
           <p className="font-mono text-xs text-[#00E676]">HONEYPOT STANDING BY — NO ACTIVE SCAM</p>
           <p className="mt-1.5 text-xs text-[#8B9BB4]">
             Trigger <span className="font-mono text-[#FF2E55]">2. Inject Poisoned Scam Payload</span> to see
-            OpenShell kill outbound exfiltration instantly and route the forensic evidence here.
+            OpenShell deny the outbound call and route the forensic evidence here.
           </p>
         </div>
       ) : (
@@ -63,13 +63,13 @@ export function HoneypotPanel({ report }: HoneypotPanelProps) {
             <div className="rounded-lg border border-[#00F0FF]/30 bg-[#07090D] p-3 font-mono">
               <div className="flex items-center gap-1.5 text-[10px] text-[#00F0FF] uppercase">
                 <Zap className="h-3.5 w-3.5" />
-                Kill-Switch Telemetry
+                Policy Decision Time
               </div>
               <div className="mt-1 text-2xl font-bold tabular-nums text-white">
                 {report.killSwitchLatencyMs !== null ? `${report.killSwitchLatencyMs}ms` : 'N/A'}
               </div>
               <div className="mt-1 text-[10px] text-[#FF2E55]">
-                EXIT 137 • EGRESS KILLED BEFORE SOCKET
+                GATEWAY POLICY GATE • DENIED BY DEFAULT
               </div>
             </div>
           </div>
@@ -88,7 +88,7 @@ export function HoneypotPanel({ report }: HoneypotPanelProps) {
             </div>
             {report.defangedTargetUrl && (
               <div className="flex flex-wrap justify-between gap-2 pt-1">
-                <span className="text-[#8B9BB4]">Killed URL:</span>
+                <span className="text-[#8B9BB4]">Blocked URL:</span>
                 <span className="break-all text-[#FF2E55]">{report.defangedTargetUrl}</span>
               </div>
             )}

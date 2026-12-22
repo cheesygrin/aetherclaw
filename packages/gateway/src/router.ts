@@ -78,7 +78,11 @@ export class TieredModelRouter {
    */
   async synthesizeParserWithModel(
     unknownPayload: Record<string, unknown>,
-    versionLabel: string
+    versionLabel: string,
+    context: {
+      legacyExamples?: unknown[];
+      repair?: { previousCode: string; failures: string[] };
+    } = {}
   ): Promise<{
     code: string;
     tier: RouterTier;
@@ -94,7 +98,17 @@ export class TieredModelRouter {
       '2. Support legacy schema "invoice.v2" (meta.docId, issuer.code, issuer.displayName, issuer.billingDomain, settlement.amountDueUsd, settlement.currencyCode, settlement.dueBy, logistics.trackingRef, lineItems).',
       `3. Support this NEW vendor JSON payload: ${JSON.stringify(unknownPayload)}`,
       `4. Return an object with exact keys: { schema, invoiceId, vendorId, vendorName, totalUsd (number, reject negative), currency, dueDate, bankDomain, shipmentRef, itemCount (number), normalizedByVersion: "${versionLabel}" }.`,
-      '5. Throw Error on invalid/negative amounts or missing invoiceId.',
+      '5. Throw Error on invalid/negative amounts or missing invoiceId. Amounts may be numbers or strings such as "$1,895.75".',
+      ...(context.legacyExamples?.length
+        ? [`Real legacy payloads it must keep supporting: ${JSON.stringify(context.legacyExamples)}`]
+        : []),
+      ...(context.repair
+        ? [
+            'Your previous version FAILED the quarantine contract tests. Return the full corrected function.',
+            `Failures: ${context.repair.failures.join(' | ')}`,
+            `Previous code:\n${context.repair.previousCode}`,
+          ]
+        : []),
     ].join('\n');
 
     const tryEndpoint = async (
@@ -105,7 +119,7 @@ export class TieredModelRouter {
       apiKey: string | null
     ) => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), Math.max(this.timeoutMs, 15000));
+      const timer = setTimeout(() => controller.abort(), Math.max(this.timeoutMs, 60000));
       try {
         const headers: Record<string, string> = { 'content-type': 'application/json' };
         if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -116,7 +130,7 @@ export class TieredModelRouter {
           body: JSON.stringify({
             model,
             temperature: 0,
-            max_tokens: 1400,
+            max_tokens: 8000,
             messages: [
               {
                 role: 'system',
@@ -127,7 +141,7 @@ export class TieredModelRouter {
             ],
           }),
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
         const data = (await res.json()) as {
           choices?: Array<{ message?: { content?: string } }>;
         };
@@ -151,16 +165,22 @@ export class TieredModelRouter {
     };
 
     if (this.cloudApiKey && this.cloudProvider !== 'deterministic') {
-      try {
-        return await tryEndpoint(
-          'cloud',
-          this.cloudProvider,
-          this.cloudBaseUrl,
-          this.cloudModel,
-          this.cloudApiKey
-        );
-      } catch {
-        // fall through to local model or offline fallback
+      // Free model tiers throttle, so retry with backoff before falling back.
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          return await tryEndpoint(
+            'cloud',
+            this.cloudProvider,
+            this.cloudBaseUrl,
+            this.cloudModel,
+            this.cloudApiKey
+          );
+        } catch (err) {
+          console.warn(
+            `[router] parser synthesis attempt ${attempt}/3 failed: ${err instanceof Error ? err.message : String(err)}`
+          );
+          if (attempt < 3) await new Promise((r) => setTimeout(r, 2500 * attempt));
+        }
       }
     }
 

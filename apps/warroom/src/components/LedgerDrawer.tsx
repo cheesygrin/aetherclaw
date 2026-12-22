@@ -90,7 +90,7 @@ export function LedgerDrawer({
                   <span className="text-[#8B9BB4]">{r.actor}</span>
                 </div>
                 <div className="flex items-center gap-2 text-[9.5px] text-[#8B9BB4]">
-                  {r.sandboxExitCode !== null && <span>exit:{r.sandboxExitCode}</span>}
+                  {r.sandboxExitCode !== null && <span>{r.sandboxExitCode === 137 ? 'DENIED' : `exit:${r.sandboxExitCode}`}</span>}
                   {r.latencyMs !== null && <span>{r.latencyMs}ms</span>}
                 </div>
               </div>

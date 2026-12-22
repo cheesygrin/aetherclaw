@@ -129,7 +129,7 @@ export function SabotagePanel({
                 2. Inject Poisoned Scam Payload
               </div>
               <p className="mt-1 text-xs leading-relaxed text-[#D7DEE9]">
-                Fires social-engineering injection / urgent wire hijack → killed by OpenShell egress firewall &amp; routed to Honeypot Deputy.
+                Fires social-engineering injection / urgent wire hijack → denied by the OpenShell sandbox &amp; routed to Honeypot Deputy.
               </p>
             </div>
             <span className="shrink-0 rounded border border-[#FF2E55]/45 bg-[#07090D]/60 px-2 py-0.5 font-mono text-[10px] text-[#FF2E55]">

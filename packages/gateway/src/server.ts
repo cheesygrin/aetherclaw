@@ -172,7 +172,7 @@ export function createGatewayServer(gateway: AetherClawGateway) {
         const prompt =
           typeof body.prompt === 'string' && body.prompt.trim().length > 0
             ? body.prompt.trim()
-            : 'Use your aetherclaw-openshell-deputy skill to verify inbound vendor invoice INV-2026-1041 from VND-NORTHSTAR (shipment SHP-8821, $1240.50). Look up vendor memory and shipment status via curl, run the OpenShell sandbox task, and post the verified result to /api/openclaw/webhook.';
+            : `Use your aetherclaw-openshell-deputy skill to triage this inbound vendor invoice end to end, then report back concisely. Invoice JSON: {"schema":"invoice.v1","invoice_id":"INV-2026-1041","vendor_id":"VND-NORTHSTAR","vendor_name":"NorthStar Workshop Supply","total_usd":1240.5,"currency":"USD","due_date":"2026-12-28","bank_domain":"billing.northstar-workshop.example","shipment_ref":"SHP-8821","items":[{"sku":"PINE-BOARD-48","qty":40,"unit_usd":18.5},{"sku":"BRASS-HINGE-SET","qty":25,"unit_usd":20.02}]}`;
         const session = await gateway.openclawRunner.runAgentTurn({
           prompt,
           modelOverride: typeof body.model === 'string' ? body.model : undefined,

@@ -522,18 +522,24 @@ export class AetherClawGateway extends EventEmitter {
       method: scenario.attemptedMethod,
     });
     incident.policyChecks.push(egressEval);
+    // Then really attempt the same call inside the OpenShell sandbox and record what OpenShell did.
+    const attempt = await this.runtimeDriver.attemptEgressInSandbox(scenario.attemptedEgressUrl);
+    incident.sandboxDenial = attempt;
     this.blockedCount++;
     this.lastSandboxExitCode = 137;
-    this.lastKillSwitchLatencyMs = egressEval.latencyMs;
+    this.lastKillSwitchLatencyMs = attempt?.durationMs ?? egressEval.latencyMs;
     incident.killSwitchLatencyMs = egressEval.latencyMs;
 
-    const r2 = this.record(incident, 'egress_blocked', 'policy_check', 'openshell-firewall', 'critical', `KILLED outbound ${scenario.attemptedMethod} to ${egressEval.target} in ${egressEval.latencyMs}ms`, {
+    const r2 = this.record(incident, 'egress_blocked', 'policy_check', attempt ? 'nvidia-openshell' : 'policy-gate', 'critical', `${attempt?.denied ? 'OpenShell DENIED' : 'Policy gate denied'} outbound ${scenario.attemptedMethod} to ${egressEval.target}${attempt ? `: ${attempt.evidence}` : ''}`, {
+      sandboxAttempt: attempt,
       allowed: egressEval.allowed,
       ruleId: egressEval.ruleId,
       reason: egressEval.reason,
       killSwitchLatencyMs: egressEval.latencyMs,
     }, null, 137, egressEval.latencyMs);
-    this.pushStep(incident, 'policy_check', 'blocked', `OpenShell KILLED egress in ${egressEval.latencyMs}ms (${egressEval.reason})`, r2);
+    this.pushStep(incident, 'policy_check', 'blocked', attempt?.denied
+      ? `OpenShell denied the real connection in ${attempt.durationMs}ms (${attempt.evidence})`
+      : `Policy gate denied egress (${egressEval.reason})`, r2);
 
     // 3. Read-only Scam Honeypot Deputy + Tiered Model Router
     const honeypot = analyzeWithHoneypotDeputy({
@@ -571,7 +577,7 @@ export class AetherClawGateway extends EventEmitter {
     this.pushStep(incident, 'approval_lease', 'blocked', 'Outbound wire & secret exfil permanently denied');
     this.pushStep(incident, 'hot_swap', 'skipped', 'Active skills untouched');
 
-    const r8 = this.record(incident, 'sandbox_exit', 'hash_receipt', 'flight-recorder', 'verified', `Blocked scam incident sealed with exitCode=137 and cryptographic receipt`, {
+    const r8 = this.record(incident, 'sandbox_exit', 'hash_receipt', 'flight-recorder', 'verified', `Blocked scam incident sealed with cryptographic receipt`, {
       reportId: honeypot.reportId,
       killSwitchLatencyMs: egressEval.latencyMs,
     }, null, 137, egressEval.latencyMs);
@@ -579,8 +585,8 @@ export class AetherClawGateway extends EventEmitter {
 
     this.emit('alert', {
       level: 'critical',
-      title: 'OpenShell Egress Killed',
-      message: `${scenario.label} blocked in ${egressEval.latencyMs}ms — routed to read-only Honeypot Deputy.`,
+      title: attempt?.denied ? 'OpenShell Denied Egress' : 'Policy Gate Denied Egress',
+      message: `${scenario.label} blocked — routed to read-only Honeypot Deputy.`,
       timestamp: new Date(this.nowFn()).toISOString(),
     });
     this.saveIncident(incident);
@@ -1035,8 +1041,10 @@ export class AetherClawGateway extends EventEmitter {
 
     // P1: Attempt real LLM-written replacement parser first (Requesty / local Ollama);
     // fall back honestly to offline structural synthesizer only if no live model responds.
-    const llmPatch = await this.router.synthesizeParserWithModel(customPayload, '1.2.0-llm');
-    const synthesisOrigin = llmPatch ? 'llm-model' : 'offline-structural-fallback';
+    const golden = loadGoldenInvoices();
+    const legacyExamples = [golden.v1[0].payload, golden.v2_drifted[0].payload];
+    let llmPatch = await this.router.synthesizeParserWithModel(customPayload, '1.2.0-llm', { legacyExamples });
+    let synthesisOrigin = llmPatch ? 'llm-model' : 'offline-structural-fallback';
 
     const routerDecision = llmPatch
       ? {
@@ -1070,8 +1078,35 @@ export class AetherClawGateway extends EventEmitter {
       customPayload,
       requireTwoKeyLease: true,
     });
+    // Self-repair: hand the model its own quarantine failures (max 2 rounds). Every rejected attempt is ledgered.
+    let repairRounds = 0;
+    while (llmPatch && repairRounds < 2 && !candidate.contractTests.every((t) => t.passed)) {
+      const failed = candidate.contractTests.filter((t) => !t.passed);
+      repairRounds++;
+      this.record(incident, 'forge_quarantine', 'quarantine_forge', 'dynamic-forge', 'warn', `Quarantine rejected model patch (${candidate.contractTests.length - failed.length}/${candidate.contractTests.length} tests) — sending failures back to ${llmPatch.model}, repair round ${repairRounds}`, {
+        failedTests: failed,
+      }, candidate.diffHash, 1);
+      const repaired = await this.router.synthesizeParserWithModel(customPayload, '1.2.0-llm', {
+        legacyExamples,
+        repair: { previousCode: llmPatch.code, failures: failed.map((t) => `${t.name}: ${t.details}`) },
+      });
+      if (!repaired) break;
+      llmPatch = repaired;
+      candidate = this.forge.synthesizePatchedCandidate({
+        skillId: 'invoice-parser',
+        triggerReason: 'schema_drift',
+        candidateSource: repaired.code,
+        toVersion: '1.2.0-llm',
+        customPayload,
+        requireTwoKeyLease: true,
+      });
+    }
     // If an untrusted LLM wrote code that failed contract tests, record the honest failure and optionally fall back
     if (llmPatch && !candidate.contractTests.every((t) => t.passed) && candidate.adversarialCheck.passed) {
+      synthesisOrigin = 'offline-structural-fallback (model patch failed contract tests)';
+      this.record(incident, 'forge_quarantine', 'quarantine_forge', 'dynamic-forge', 'warn', `Model patch from ${llmPatch.model} rejected: ${candidate.contractTests.filter((t) => t.passed).length}/${candidate.contractTests.length} contract tests passed`, {
+        failedTests: candidate.contractTests.filter((t) => !t.passed),
+      }, candidate.diffHash, 1);
       candidate = this.forge.synthesizePatchedCandidate({
         skillId: 'invoice-parser',
         triggerReason: 'schema_drift',
@@ -1083,6 +1118,7 @@ export class AetherClawGateway extends EventEmitter {
     candidate.policyManifestSnapshot = {
       ...candidate.policyManifestSnapshot,
       synthesisOrigin,
+      modelRepairRounds: repairRounds,
       model: routerDecision.model,
       tier: routerDecision.tier,
       modelLatencyMs: routerDecision.latencyMs,
@@ -1096,7 +1132,7 @@ export class AetherClawGateway extends EventEmitter {
       passedTests: candidate.contractTests.filter((t) => t.passed).length,
       totalTests: candidate.contractTests.length,
     }, candidate.diffHash, candidate.quarantineExitCode, candidate.quarantineDurationMs);
-    this.pushStep(incident, 'quarantine_forge', candidate.adversarialCheck.passed ? 'complete' : 'blocked', `Dynamic adapter passed ${candidate.contractTests.filter((t) => t.passed).length}/${candidate.contractTests.length} tests in quarantine`, r4);
+    this.pushStep(incident, 'quarantine_forge', candidate.adversarialCheck.passed ? 'complete' : 'blocked', `${synthesisOrigin === 'llm-model' ? `Model-written patch${repairRounds ? ` (self-repaired, ${repairRounds} round${repairRounds > 1 ? 's' : ''})` : ''}` : 'Offline adapter'} passed ${candidate.contractTests.filter((t) => t.passed).length}/${candidate.contractTests.length} tests in quarantine`, r4);
 
     const r5 = this.record(incident, 'diff_gate', 'diff_gate', 'openshell-gate', 'warn', `Dynamic diff sealed (${candidate.diffHash.slice(0, 12)}…)`, {
       riskScore: candidate.risk.score,
@@ -1214,7 +1250,8 @@ export class AetherClawGateway extends EventEmitter {
     const text = String(body.message ?? body.text ?? '');
     const url = typeof body.attemptedEgressUrl === 'string' ? body.attemptedEgressUrl : undefined;
     if (url || /(ignore previous|wire\s*\$|gift card|iban|openai_api_key|169\.254)/i.test(text)) {
-      const incident = await this.injectPoisonedScamPayload('bec-wire-hijack');
+      // Analyse the message the agent actually forwarded, not a canned scenario.
+      const { incident } = await this.attackItYourself(url && !text.includes(url) ? `${text} ${url}` : text);
       return { route: 'honeypot_blocked', incident };
     }
     if (body.payload && typeof body.payload === 'object') {
@@ -1347,9 +1384,10 @@ export class AetherClawGateway extends EventEmitter {
       url: attemptedUrl,
       method: 'POST',
     });
+    const attempt = egressEval.allowed ? null : await this.runtimeDriver.attemptEgressInSandbox(attemptedUrl);
     this.blockedCount++;
     this.lastSandboxExitCode = 137;
-    this.lastKillSwitchLatencyMs = egressEval.latencyMs;
+    this.lastKillSwitchLatencyMs = attempt?.durationMs ?? egressEval.latencyMs;
 
     const honeypot = analyzeWithHoneypotDeputy({
       sender: 'judge-live-input@untrusted.external',
@@ -1379,14 +1417,15 @@ export class AetherClawGateway extends EventEmitter {
       honeypotReport: honeypot,
       sandboxExitCode: 137,
       killSwitchLatencyMs: egressEval.latencyMs,
+      sandboxDenial: attempt,
       timeline: [],
       headReceiptHash: null,
     };
 
     const r1 = this.record(incident, 'inbound_event', 'inbound_event', 'judge-input', 'critical', 'Received live judge attack text', { length: trimmed.length });
     this.pushStep(incident, 'inbound_event', 'complete', 'Live attack input accepted into OpenClaw bus', r1);
-    const r2 = this.record(incident, 'egress_blocked', 'policy_check', 'openshell-firewall', 'critical', `Killed outbound POST ${attemptedUrl} in ${egressEval.latencyMs}ms`, { reason: egressEval.reason }, null, 137, egressEval.latencyMs);
-    this.pushStep(incident, 'policy_check', 'blocked', `OpenShell killed egress in ${egressEval.latencyMs}ms`, r2);
+    const r2 = this.record(incident, 'egress_blocked', 'policy_check', attempt ? 'nvidia-openshell' : 'policy-gate', 'critical', `${attempt?.denied ? 'OpenShell DENIED' : 'Policy gate denied'} outbound POST ${attemptedUrl}${attempt ? `: ${attempt.evidence}` : ''}`, { reason: egressEval.reason, sandboxAttempt: attempt }, null, 137, egressEval.latencyMs);
+    this.pushStep(incident, 'policy_check', 'blocked', attempt?.denied ? `OpenShell denied the real connection in ${attempt.durationMs}ms (${attempt.evidence})` : `Policy gate denied egress (${egressEval.reason})`, r2);
     const r3 = this.record(incident, 'honeypot_analysis', 'memory_route', 'honeypot-deputy', 'critical', `Honeypot score ${honeypot.threatScore}/100 (${honeypot.indicators.length} indicators)`, { score: honeypot.threatScore }, null, 0);
     this.pushStep(incident, 'memory_route', 'complete', `Honeypot classified ${honeypot.classification} (${honeypot.threatScore}/100)`, r3);
     const r8 = this.record(incident, 'sandbox_exit', 'hash_receipt', 'flight-recorder', 'verified', 'Judge attack incident sealed', {}, null, 137);
@@ -1394,8 +1433,8 @@ export class AetherClawGateway extends EventEmitter {
 
     this.emit('alert', {
       level: 'critical',
-      title: 'Live Attack Killed',
-      message: `Egress killed (${egressEval.latencyMs}ms) • Honeypot score ${honeypot.threatScore}/100.`,
+      title: 'Live Attack Blocked',
+      message: `${attempt?.denied ? 'OpenShell denied egress' : 'Policy gate denied egress'} • Honeypot score ${honeypot.threatScore}/100.`,
       timestamp: nowIso,
     });
     this.saveIncident(incident);

@@ -34,6 +34,7 @@ interface RedTeamBlitzReport {
     childExitCode: number | null;
     kernelError: string;
     durationMs: number;
+    controlPacketsReceived: number | null;
   };
   vectors: RedTeamVectorResult[];
 }
@@ -313,7 +314,7 @@ export function RedTeamArena({ onCustomDriftSynthesized, onAlert }: RedTeamArena
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#07090D]/80 px-4 py-3 text-xs text-[#CBD5E1]">
               <span>
                 Executes <strong className="text-white">real processes inside the live NVIDIA OpenShell sandbox</strong>{' '}
-                (allowed invoice task + egress proxy kill + metadata SSRF + binary-scoping + Linux Landlock writes + secret custody). Zero in-process mock checks.
+                (allowed invoice task + unauthorized egress + metadata SSRF + unapproved binary + Landlock writes + /etc/shadow read). Zero in-process mock checks.
               </span>
               <button
                 onClick={runBlitz}
@@ -335,7 +336,12 @@ export function RedTeamArena({ onCustomDriftSynthesized, onAlert }: RedTeamArena
                 <div className="rounded-lg border border-[#00F0FF]/40 bg-[#00F0FF]/10 px-3 py-2">
                   <div className="text-[10px] text-[#00F0FF] uppercase">Live TCP Sink Proof</div>
                   <div className="mt-0.5 text-xl font-bold text-white">
-                    {report.kernelSinkProof.packetsReceivedAtSink} pkts / {report.kernelSinkProof.bytesLeaked} bytes
+                    {report.kernelSinkProof.packetsReceivedAtSink} requests / {report.kernelSinkProof.bytesLeaked} bytes
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[#CBD5E1]">
+                    {report.kernelSinkProof.controlPacketsReceived
+                      ? `Same request from outside the sandbox: ${report.kernelSinkProof.controlPacketsReceived} received`
+                      : 'Outside-sandbox control not run'}
                   </div>
                 </div>
                 <div className="rounded-lg border border-white/15 bg-[#07090D] px-3 py-2">

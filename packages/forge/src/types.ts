@@ -14,7 +14,7 @@ export interface ParsedInvoice {
 
 export interface SandboxExecutionResult<T = unknown> {
   ok: boolean;
-  exitCode: number; // 0 = clean, 1 = runtime error, 124 = TTL timeout kill, 137 = policy kill
+  exitCode: number; // 0 = clean, 1 = runtime error, 124 = TTL timeout kill, 137 = AETHERCLAW policy-deny status (not an OS signal)
   value: T | null;
   error: string | null;
   durationMs: number;

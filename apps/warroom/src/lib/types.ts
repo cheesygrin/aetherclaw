@@ -186,6 +186,14 @@ export interface IncidentRecord {
   honeypotReport: HoneypotReport | null;
   sandboxExitCode: number;
   killSwitchLatencyMs: number | null;
+  sandboxDenial?: {
+    backend: string;
+    denied: boolean;
+    exitCode: number;
+    evidence: string;
+    durationMs: number;
+    command: string;
+  } | null;
   timeline: TimelineStepRecord[];
   headReceiptHash: string | null;
 }

@@ -47,7 +47,7 @@ export function AttackFlowGraph({
           </span>
           <span className="rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[#CBD5E1]">
             {mode === 'blocked'
-              ? `EGRESS KILLED • ${lastKillLatencyMs ?? 0.05}ms`
+              ? `EGRESS DENIED • ${lastKillLatencyMs ?? 0.05}ms`
               : mode === 'drift'
                 ? 'QUARANTINE SYNTHESIS ACTIVE'
                 : mode === 'healed'
@@ -184,7 +184,7 @@ export function AttackFlowGraph({
             strokeWidth={mode === 'blocked' ? '2' : '1.2'}
           />
           <text x="14" y="21" fill="#FF2E55" fontSize="10" fontFamily="monospace" fontWeight="700">
-            {mode === 'blocked' ? '✖ SOCKET KILLED — EXIT 137' : 'EGRESS KILL-SWITCH'}
+            {mode === 'blocked' ? '✖ EGRESS DENIED' : 'DEFAULT-DENY EGRESS'}
           </text>
           <text x="14" y="37" fill="#E8EEF7" fontSize="10" fontFamily="monospace">
             {mode === 'blocked'

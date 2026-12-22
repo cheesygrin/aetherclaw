@@ -52,9 +52,9 @@ export default function WarRoomApp() {
   const [incidentFilter, setIncidentFilter] = useState<'all' | 'blocked' | 'drift' | 'verified'>('all');
   const [backendLabel, setBackendLabel] = useState('detecting…');
   const [openclawSessions, setOpenclawSessions] = useState<OpenClawSessionRecord[]>([]);
-  const [killBanner, setKillBanner] = useState<{ visible: boolean; latencyMs: number | null; defangedUrl: string | null }>({
+  const [killBanner, setKillBanner] = useState<{ visible: boolean; sandboxDenial: IncidentRecord['sandboxDenial']; defangedUrl: string | null }>({
     visible: false,
-    latencyMs: null,
+    sandboxDenial: null,
     defangedUrl: null,
   });
   const [cinematicCaption, setCinematicCaption] = useState<string | null>(null);
@@ -272,7 +272,7 @@ export default function WarRoomApp() {
         setSelectedIncidentId(scam.data.incident.incidentId);
         setKillBanner({
           visible: true,
-          latencyMs: scam.data.incident.killSwitchLatencyMs,
+          sandboxDenial: scam.data.incident.sandboxDenial ?? null,
           defangedUrl: scam.data.incident.honeypotReport?.defangedTargetUrl ?? null,
         });
       }
@@ -392,7 +392,7 @@ export default function WarRoomApp() {
                 setSelectedIncidentId(res.data.incident.incidentId);
                 setKillBanner({
                   visible: true,
-                  latencyMs: res.data.incident.killSwitchLatencyMs,
+                  sandboxDenial: res.data.incident.sandboxDenial ?? null,
                   defangedUrl: res.data.incident.honeypotReport?.defangedTargetUrl ?? null,
                 });
               }
@@ -553,7 +553,7 @@ export default function WarRoomApp() {
                     >
                       <div className="flex items-center justify-between font-mono text-[10px]">
                         <span className="font-bold uppercase">{inc.status.replace('_', ' ')}</span>
-                        <span className="text-[#8B9BB4]">exit:{inc.sandboxExitCode}</span>
+                        <span className="text-[#8B9BB4]">{inc.sandboxExitCode === 137 ? 'DENIED' : `exit:${inc.sandboxExitCode}`}</span>
                       </div>
                       <div className="mt-1 truncate text-xs font-semibold text-white">{inc.title}</div>
                       <div className="mt-0.5 font-mono text-[10px] text-[#8B9BB4]">
@@ -590,7 +590,7 @@ export default function WarRoomApp() {
       {/* Full-Screen High-Contrast Kill Moment (P2) */}
       <KillOverlay
         visible={killBanner.visible}
-        latencyMs={killBanner.latencyMs}
+        sandboxDenial={killBanner.sandboxDenial ?? null}
         defangedUrl={killBanner.defangedUrl}
         backendLabel={backendLabel}
         onDismiss={() => setKillBanner((prev) => ({ ...prev, visible: false }))}

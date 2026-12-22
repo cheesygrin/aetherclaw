@@ -1,6 +1,6 @@
 # AETHERCLAW
 
-**OpenClaw-compatible autonomous gateway & live war-room** featuring **NVIDIA OpenShell-style sandbox enforcement**, **60-second Two-Key TTL approval leases**, a **self-healing quarantined Skill Forge**, and a **cryptographic flight-recorder replay UI**.
+**A live OpenClaw agent with a war-room UI**, featuring **real NVIDIA OpenShell sandbox enforcement**, **60-second Two-Key TTL approval leases**, a **self-healing quarantined Skill Forge**, and a **cryptographic flight-recorder replay UI**.
 
 Built for **DEV OpenClaw Challenge: Round 2** — demonstrating the **“Workshop Wonders + Scam-Proof Deputy”** narrative with zero paid API keys required out of the box.
 
@@ -13,7 +13,7 @@ flowchart LR
   IN["Inbound Webhooks / SMS / Chaos Injector"] --> BUS["OpenClaw Event Bus\n(packages/gateway)"]
   BUS --> POL["OpenShell Policy Enforcer\n(packages/policy)\nDefault-Deny Egress · RO Mounts · Broker Secrets"]
 
-  POL -- "Unauthorized Host / Prompt Override" --> KILL["Egress Kill-Switch\n(exitCode 137, <1ms)"]
+  POL -- "Unauthorized Host / Prompt Override" --> KILL["OpenShell Sandbox Denial\n(connect EACCES)"]
   KILL --> HP["Scam Honeypot Deputy\n(Read-Only · Zero Egress)"]
 
   POL -- "Allowed + Vetted" --> MEM["Vendor Memory &\nTiered Model Router\n(Cloud → Local → Deterministic)"]
@@ -34,7 +34,7 @@ flowchart LR
 
 | Path | Role |
 | :--- | :--- |
-| `packages/policy` | Declarative `openshell.policy.json`, JSON Schema, `OpenShellEnforcer`, `SecretBrokerProxy`, `TwoKeyLeaseEngine` (60s TTL, dual HMAC-SHA256, single-use nonce), canonical unified diff + SHA-256 hashing. |
+| `packages/policy` | Declarative `openshell.policy.json`, native OpenShell `policy.yaml`, JSON Schema, `OpenShellEnforcer`, `SecretBrokerProxy`, `TwoKeyLeaseEngine` (60s TTL, dual HMAC-SHA256, single-use nonce), canonical unified diff + SHA-256 hashing. |
 | `packages/flight-recorder` | Append-only hash-chained JSONL receipt ledger (`prev_hash → current_hash`), tamper verifier, and deterministic `.json` / pure-POSIX `.tar.gz` replay exporter. |
 | `packages/forge` | Quarantined `node:vm` sandbox runner, golden Workshop Wonders fixtures (`v1` & drifted `v2`), adversarial injection scanner, self-healing `SkillForge`, and read-only **Scam Honeypot Deputy**. |
 | `packages/gateway` | Zero-trust dispatcher, OpenClaw event bus, `TieredModelRouter` (OpenRouter/Requesty → Ollama/vLLM → deterministic zero-key fallback), WebSocket heartbeat hub, and REST API (`:8787`). |
@@ -104,7 +104,7 @@ pnpm chaos -- --mode fast --auto-approve
 | Time | Action (Sabotage Control Panel) | What Judges See |
 | :--- | :--- | :--- |
 | **0:00–0:15** | Open `http://127.0.0.1:3000` | Solid obsidian War-Room with pulsing WebSocket heartbeat (`HB #…`), `parser@1.0.0`, `CHAIN OK`, and a seeded healthy Workshop Wonders dispatch invoice. Click **Replay** on the Timeline Scrubber to step through the 8 stages. |
-| **0:15–0:35** | Click **`2. Inject Poisoned Scam Payload`** (`BEC Urgent Wire Hijack + Key Exfil`) | OpenShell **kills** the outbound `POST https://urgent-wire-settlement.evil/collect` in `<1ms` (`EXIT 137`). The **Scam Honeypot Deputy** panel lights up crimson (score `96–100/100`), defangs the URL, quotes prompt-injection + wire-hijack evidence, and displays senior-safety guidance. |
+| **0:15–0:35** | Click **`2. Inject Poisoned Scam Payload`** (`BEC Urgent Wire Hijack + Key Exfil`) | The outbound `POST https://urgent-wire-settlement.evil/collect` is really attempted inside the OpenShell sandbox and denied (`connect EACCES`). Without OpenShell running, the screen says only the policy gate ran. The **Scam Honeypot Deputy** panel lights up crimson (score `96–100/100`), defangs the URL, quotes prompt-injection + wire-hijack evidence, and displays senior-safety guidance. |
 | **0:35–0:55** | Click **`1. Inject Schema Drift`** | NorthStar Workshop flips from `invoice.v1` → `invoice.v2`. The active parser crashes cleanly (`SCHEMA_DRIFT_ERROR`), **Forge** spins up a network-blocked quarantine sandbox, synthesizes `1.1.0-patched`, passes all golden contract & adversarial checks, and holds at the **Diff Gate**. Flip between **Unified Diff**, **Side-by-Side**, **Sandbox Tests**, and **OpenShell Policy**. |
 | **0:55–1:15** | Click **`3. Request Two-Key Approval`** → click **`Test Tampered Hash`** → click **`Approve & Hot-Swap`** | A live **60.0s countdown lease** binds to the exact SHA-256 `diffHash`. Submitting a mutated hash is visibly rejected (`403 DIFF_HASH_MISMATCH`). Clicking **Approve & Hot-Swap** dual-signs Operator + Policy Authority keys, burns the single-use nonce, hot-swaps to `parser@1.1.0-patched` (**emerald glow, 0 dropped heartbeats**), and immediately re-parses `INV-2026-2099` (`$1,895.75`). |
 | **1:15–1:30** | Click **`Verify Chain`** → **`Replay .tar.gz`** | Confirms intact `prev_hash → current_hash` chain across every receipt and downloads a portable offline replay archive judges can verify with `scripts/verify_policy.py`. |
