@@ -136,3 +136,7 @@ pnpm chaos -- --mode fast --auto-approve
 - Poisoned Forge patches attempting `fetch()` or `process.env` are blocked before promotion.
 
 See [`SECURITY.md`](./SECURITY.md) for the crisp 1-page threat model.
+
+## License
+
+[MIT](./LICENSE)
